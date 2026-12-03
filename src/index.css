@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-900: #1e1b4b;
+  --color-ink: #0f172a;
+}
+
+html, body, #root { height: 100%; }
+body { @apply bg-slate-50 text-slate-800 antialiased; font-feature-settings: "cv11", "ss01"; }
+
+.scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+@keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.animate-fade-up { animation: fade-up .35s ease both; }
+@keyframes pulse-ring { 0% { transform: scale(.8); opacity: .7 } 100% { transform: scale(2.2); opacity: 0 } }
+.pulse-ring { animation: pulse-ring 1.8s ease-out infinite; }
+
+/* Tadqiqot hisobotining tipografiyasi */
+.research h1 { @apply text-3xl font-extrabold tracking-tight text-slate-900 mb-4; }
+.research h2 { @apply mt-12 mb-4 border-b border-slate-200 pb-2 text-2xl font-bold text-slate-900; }
+.research h3 { @apply mt-8 mb-2 text-lg font-bold text-slate-800; }
+.research p, .research li { @apply text-[15px] leading-7 text-slate-600; }
+.research p { @apply my-3; }
+.research ul { @apply my-3 list-disc pl-6; }
+.research ol { @apply my-3 list-decimal pl-6; }
+.research a { @apply break-all text-brand-600 underline; }
+.research strong { @apply text-slate-900; }
+.research blockquote { @apply my-4 rounded-xl border-l-4 border-brand-400 bg-brand-50 px-4 py-2; }
+.research table { @apply my-4 block overflow-x-auto text-sm; }
+.research th { @apply bg-slate-50 px-3 py-2 text-left font-semibold text-slate-700; }
+.research td { @apply border-t border-slate-100 px-3 py-2 text-slate-600; }
+.research hr { @apply my-8 border-slate-200; }
+.research code { @apply rounded bg-slate-100 px-1 text-[13px]; }
