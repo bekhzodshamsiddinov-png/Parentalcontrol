@@ -2,6 +2,14 @@
 
 Telefon (Android/iOS) va kompyuter (Windows/macOS) uchun ota-ona nazorati dasturining **UI/UX prototipi** va bozor tadqiqoti.
 
+## Havolalar
+
+- 🌐 **Jonli demo:** https://qalqon-parental-control.vercel.app
+  - Desktop: https://qalqon-parental-control.vercel.app/desktop
+  - Mobil: https://qalqon-parental-control.vercel.app/mobile
+  - Tadqiqot: https://qalqon-parental-control.vercel.app/research
+- 🎨 **Magic Patterns dizayn:** https://www.magicpatterns.com/os/ivTbwvjyc2gvbVK9z9F8Dx
+
 ## Tarkib
 
 | Yo'l | Nima |

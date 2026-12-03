@@ -64,7 +64,7 @@ export default function MobileApp() {
         </div>
 
         {/* Telefon */}
-        <Phone>{mode === 'parent' ? <ParentApp /> : <ChildApp />}</Phone>
+        <Phone dark={mode === 'child'}>{mode === 'parent' ? <ParentApp /> : <ChildApp />}</Phone>
       </div>
       <Toast />
     </div>
@@ -88,12 +88,12 @@ function ModeSwitch({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void 
   )
 }
 
-function Phone({ children }: { children: ReactNode }) {
+function Phone({ children, dark }: { children: ReactNode; dark?: boolean }) {
   return (
     <div className="relative h-[844px] w-[390px] max-w-full shrink-0 rounded-[54px] bg-slate-900 p-3 shadow-[0_40px_80px_-20px_rgba(30,27,75,.45)]">
-      <div className="relative h-full w-full overflow-hidden rounded-[44px] bg-slate-50">
+      <div className={cn('relative h-full w-full overflow-hidden rounded-[44px]', dark ? 'bg-indigo-950' : 'bg-slate-50')}>
         <div className="absolute left-1/2 top-2.5 z-30 h-7 w-28 -translate-x-1/2 rounded-full bg-slate-900" />
-        <div className="relative z-20 flex h-12 items-end justify-between px-8 pb-1 text-[13px] font-semibold text-slate-900">
+        <div className={cn('relative z-20 flex h-12 items-end justify-between px-8 pb-1 text-[13px] font-semibold', dark ? 'text-white' : 'text-slate-900')}>
           <span>15:42</span>
           <span className="flex items-center gap-1">📶 🔋</span>
         </div>
