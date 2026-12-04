@@ -66,6 +66,49 @@ https://gs.statcounter.com/os-market-share/mobile/uzbekistan
 - **Norton** 2022-yildan beri Rossiya va Belarusda yangi sotuvlarni to'xtatgan. O'zbekistondagi holati aniqlanmadi. https://support.norton.com/sp/en/us/norton-family/current/solutions/v122074377
 - **Qustodio** interfeysi tillari: ingliz, ispan, fransuz, italyan, portugal, nemis, golland, xitoy, yapon. **Rus va o'zbek tillari yo'q.** https://help.qustodio.com/hc/en-us/articles/360005215597
 
+### 1.4.1. Tikoncha — batafsil tahlil (2026-yil 4-dekabr yangilanishi)
+
+> Manba eslatmasi: tikoncha.uz sayti bu tadqiqot muhitidan ochilmadi (DNS/tarmoq cheklovi). Quyidagilar Google Play / App Store sahifalari, tikoncha.uz sahifalarining qidiruv parchalari, kun.uz va StartupBase'dan olingan. Mustaqil sharh yoki foydalanuvchi otzivlari topilmadi.
+
+**Nima u:** NEW EDU MChJ (Andijon) ishlab chiqqan, maktab va oila uchun "ota-ona nazorati va diqqat (focus)" ilovalari to'plami:
+- *Tikoncha – O'quvchi* (bola telefoni, Android, `uz.tikoncha.student`, 10K+ yuklab olish, "NEW EDU beta", oxirgi yangilanish 27.03.2026);
+- *Tikoncha – Ota-ona* (Android `uz.tikoncha.parent`, 10K+; iOS'da "Tikoncha Parent");
+- *Ustoz Tikoncha* (o'qituvchi: sinf o'quvchilarining kunlik/haftalik ekran vaqti statistikasi);
+- Maktab administratori versiyasi (saytdagi "Apps" sahifasida).
+
+**Funksiyalar (ishlab chiquvchi da'vosi):** ilovalar bo'yicha vaqt statistikasi va limitlar, dars/o'qish vaqtida ilovalarni bloklash, kundalik tartib (routine), bola maktabdami yoki uydami ekanini ko'rish, ruxsatsiz ilovani ochish yoki sozlamani o'zgartirishga urinishda ogohlantirish, barcha sozlamalar parol bilan. Texnik asos — Android AccessibilityService (ilova ochilishini aniqlash, ogohlantirish/bloklash, o'chirib tashlashning oldini olish).
+
+**Narx:** ommaviy axborotda "ota-onalar uchun bepul" deyilgan, lekin App Store'da ilova ichida **Tikoncha Plus** obunasi bor: oyiga $1.99, yiliga $19.99 (taxminan 25 ming / 250 ming so'm). Ya'ni asosiy qism bepul, kengaytirilgan qism pullik (freemium) bo'lishi ehtimol.
+
+**Ko'lam va qo'llab-quvvatlash:** kun.uz (10.07.2026) — Andijon maktablarida pilot, 20 mingdan ortiq o'quvchi ro'yxatdan o'tgan; loyiha Prezidentga taqdim etilgan, mamlakat bo'ylab joriy etish uchun 200 ming dollar grant (StartupBase'da "talab qilinayotgan investitsiya $200 000" deb ko'rsatilgan — grant mustaqil tasdiqlanmadi). Ma'lumotlar O'zbekiston hududidagi serverlarda saqlanadi (Ustoz maxfiylik siyosati).
+
+**Kuchli tomonlari (+):**
+1. Maktab ekotizimi: ota-ona + o'quvchi + o'qituvchi + maktab admini — raqobatchilarda yo'q B2G/B2B kanal; o'quvchilarni maktab orqali ommaviy jalb qiladi.
+2. Davlat e'tibori va grant — ishonch, tez tarqalish, maktablarda "standart" bo'lib qolish xavfi.
+3. O'zbek tili, mahalliy jamoa, ma'lumotlar O'zbekistonda saqlanadi (lokalizatsiya talabiga mos).
+4. Arzon: bepul asos + $1.99/oy Plus.
+5. Parol bilan himoya, sozlamani o'zgartirish urinishlari haqida signal — asosiy anti-tamper bor.
+6. Fokus/ta'lim yo'nalishi (dars vaqtida chalg'ituvchi ilovalarni yopish) — ota-onalar uchun tushunarli qiymat.
+7. Blog orqali kontent-marketing (uz/ru/en).
+
+**Zaif tomonlari (−):**
+1. Hali **beta** va pilot (asosan Andijon); mustaqil sharh, reyting, otzivlar deyarli yo'q.
+2. Bola tomoni faqat **Android** (AccessibilityService). iPhone/iPad bolaning qurilmasi uchun yechim ko'rinmadi; **Windows/macOS kompyuter uchun yechim yo'q** — kompyuterdagi o'yin va saytlar nazoratsiz.
+3. AccessibilityService yondashuvi oson chetlab o'tiladi: Safe Mode, ilovani majburan to'xtatish, Accessibility'ni o'chirish, ikkinchi foydalanuvchi/Private Space, ilova klonlari. Device Owner rejimi haqida ma'lumot yo'q.
+4. **Veb-filtr / VPN himoyasi haqida aniq ma'lumot yo'q** (ommaviy axborotda "zararli saytlar toifasi" tilga olingan, lekin texnik tafsilot yo'q). VPN orqali TikTok va h.k. ga kirish O'zbekistonda keng tarqalgan.
+5. Ilova ichidagi kontent (YouTube Shorts, Telegram kanallar, Roblox chat) nazorati haqida ma'lumot yo'q.
+6. Maktab/o'qituvchi bolaning ekran vaqtini ko'rishi — maxfiylik va ota-onalar noroziligi xavfi; davlat bilan bog'liqlik ba'zi oilalarda "kuzatuv" sifatida qabul qilinishi mumkin.
+7. Rag'batlantirish (vazifa → vaqt, yulduzlar) va bola bilan muloqot (so'rov yuborish) funksiyalari ko'rinmaydi — asosan cheklovga yo'naltirilgan.
+8. "Bepul" va "Plus" o'rtasidagi chegara ommaga noaniq.
+
+**Qalqon uchun xulosa:**
+- Tikoncha bilan "maktab nazorati" maydonida to'qnashmaslik; **oila va uy** (ayniqsa **kompyuter** va iPhone) bo'yicha farqlanish.
+- Ustunliklarimiz: Windows/macOS agenti, Device Owner + VPN/DoH bloklash (kuchli anti-tamper), yagona kross-qurilma limit, YouTube/Telegram ichki nazorati, vazifa-mukofot tizimi, Telegram bot hisobotlari.
+- Bepul tarif majburiy (Tikoncha narxi $1.99/oy — Qalqon "Oila" tarifi 29 000 so'mni qo'shimcha qiymat bilan oqlashi kerak).
+- Imkoniyat: Tikoncha bilan **hamkorlik/integratsiya** (masalan, maktab jadvalini Qalqon'ga import qilish — "dars vaqti" rejimi avtomatik), raqobat o'rniga.
+
+Manbalar: https://play.google.com/store/apps/details?id=uz.tikoncha.student , https://play.google.com/store/apps/details?id=uz.tikoncha.parent&hl=en , https://apps.apple.com/uz/app/tikoncha-parent/id6756965935 , https://play.google.com/store/apps/details?id=uz.tikoncha.ustoz&hl=en , https://tikoncha.uz/en/ , https://tikoncha.uz/en/products/ , https://tikoncha.uz/en/privacy-policy/ , https://tikoncha.uz/en/ustoz/privacy-policy/ , https://kun.uz/news/2026/07/10/onlayn-qimor-va-raqamli-qaramlikdan-himoya-200-ming-dollarlik-tikoncha-ilovasi-osmirlarni-virtual-tuzoqdan-qanday-asraydi , https://startupbase.uz/uz/startups/1425
+
 ### 1.5. To'lovlar va daromad
 - O'rtacha oylik ish haqi: 2026-yil yanvar–sentyabr oylarida **7,27 mln so'm** (taxminan $606). Toshkentda 12,3 mln so'm, eng past viloyatda (Qashqadaryo) taxminan 4,86 mln so'm.
   https://zamin.uz/en/economy/225656-average-monthly-salary-in-uzbekistan-reached-7-27-million-soums.html , https://kun.uz/en/news/2026/04/28/average-monthly-salary-in-tashkent-nears-uzs-12-million-amid-national-wage-growth
@@ -258,7 +301,7 @@ https://cleanbrowsing.org/compare/nextdns , https://alternativeto.net/software/f
 | Kidslox | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✘ | ✔ | Aniqlanmadi | ✘ | ~$40–50/yil | Billing shikoyatlari |
 | Boomerang | ✔✔ | Juda chekl. | ✘ | ✘ | ✔ (SPIN) | ✔ | YouTube (Android) | ✔ | Aniqlanmadi | ✘ | $16–40/yil | Push yo'q, refund yo'q |
 | Kids360 / Findmykids | ✔ | ✔ | ✘ | ✘ | Chekl. | ✔ | ✘ | ✔✔ | ✔ | Aniqlanmadi | 229–449 RUB/oy | Kontent filtri zaif |
-| Tikoncha (UZ, pilot) | ✔ (taxm.) | ? | ✘ | ✘ | Kategoriya | ✔ | ✘ | Maktab hududi | ? | ✔ | Bepul (e'lon qilingan) | Pilot, tekshirilmagan |
+| Tikoncha (UZ, beta/pilot) | ✔ (Accessibility) | Faqat ota-ona ilovasi | ✘ | ✘ | Aniq emas | ✔ | ✘ | Maktab/uy | ✔ | ✔ | Bepul + Plus $1.99/oy | Beta, faqat Android bola, PC yo'q |
 | NextDNS / CleanBrowsing / FamilyShield | DNS | DNS | DNS | DNS | ✔ | ✘ | ✘ | ✘ | – | – | Bepul / arzon | Faqat DNS, aylanib o'tiladi |
 
 ✔✔ = sohadagi kuchli tomon; "Chekl." = cheklangan; "?" yoki "Aniqlanmadi" = ishonchli ma'lumot topilmadi. Bo'shliqlar odatdagi platforma qamroviga asoslangan, til ustunlari esa faqat topilgan dalillarga asoslangan.
