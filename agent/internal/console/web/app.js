@@ -339,7 +339,7 @@
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { hiddenAt = Date.now(); return; }
-    if (D && hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000) {
+    if (D && hiddenAt && Date.now() - hiddenAt > 60 * 1000) {
       api('POST', '/api/logout', {}).catch(() => {}).finally(() => { D = null; renderLogin(); });
     }
   });

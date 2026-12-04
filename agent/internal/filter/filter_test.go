@@ -95,3 +95,19 @@ func TestListsLoaded(t *testing.T) {
 		}
 	}
 }
+
+func TestGoogleSafeSearchAnyTLD(t *testing.T) {
+	c := config.Default()
+	c.Web.SafeSearch = true
+	m := New(c)
+	for _, h := range []string{"www.google.fr", "google.co.in", "www.google.com.br", "google.uz"} {
+		if d := m.Decide(h); d.Action != Rewrite || d.Target != "forcesafesearch.google.com" {
+			t.Fatalf("%s: %+v", h, d)
+		}
+	}
+	for _, h := range []string{"google.example.org", "mail.google.fr", "googleapis.com", "google.co.evil.com"} {
+		if d := m.Decide(h); d.Action == Rewrite {
+			t.Fatalf("%s must not rewrite: %+v", h, d)
+		}
+	}
+}

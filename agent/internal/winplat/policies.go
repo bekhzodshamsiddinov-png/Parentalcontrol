@@ -38,6 +38,8 @@ func desiredPolicies(c config.Config) []regVal {
 			regVal{key: key, name: "BrowserGuestModeEnabled", num: 0},
 			regVal{key: key, name: "ForceGoogleSafeSearch", num: ss},
 			regVal{key: key, name: "ForceYouTubeRestrict", num: yt},
+			// Proksi orqali DNS filtrini aylanib o'tishni yopadi (kengaytmalar ham proksini o'zgartira olmaydi)
+			regVal{key: key, name: "ProxyMode", str: "direct", isStr: true},
 		)
 	}
 	chromium(`SOFTWARE\Policies\Google\Chrome`, "IncognitoModeAvailability")
@@ -56,6 +58,11 @@ func desiredPolicies(c config.Config) []regVal {
 		regVal{key: `SOFTWARE\Policies\Mozilla\Firefox`, name: "DisablePrivateBrowsing", num: 1},
 		regVal{key: `SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS`, name: "Enabled", num: 0},
 		regVal{key: `SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS`, name: "Locked", num: 1},
+		regVal{key: `SOFTWARE\Policies\Mozilla\Firefox\Proxy`, name: "Mode", str: "none", isStr: true},
+		regVal{key: `SOFTWARE\Policies\Mozilla\Firefox\Proxy`, name: "Locked", num: 1},
+		// Windows proksi sozlamasi foydalanuvchi bo'yicha emas, kompyuter bo'yicha (bola o'zgartira olmaydi)
+		regVal{key: `SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Internet Settings`, name: "ProxySettingsPerUser", num: 0},
+		regVal{key: `SOFTWARE\Policies\Microsoft\Internet Explorer\Control Panel`, name: "Proxy", num: 1},
 		// Windows'ning o'z DoH sozlamasi
 		regVal{key: `SYSTEM\CurrentControlSet\Services\Dnscache\Parameters`, name: "EnableAutoDoh", num: 0},
 	)

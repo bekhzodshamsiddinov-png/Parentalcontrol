@@ -20,7 +20,7 @@ const (
 	MaxAttempts = 5
 	BaseLockout = 5 * time.Minute
 	MaxLockout  = time.Hour // bola ota-onani butunlay chetlata olmasligi uchun cheklangan; administrator reset-pin bilan tiklaydi
-	SessionTTL  = 10 * time.Minute
+	SessionTTL  = 3 * time.Minute
 	SessionMax  = time.Hour
 	MaxSessions = 16
 )

@@ -21,7 +21,7 @@ const pipeSDDL = "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x12019b;;;IU)"
 func (p *Platform) ServePipe(a *agent.Agent) {
 	name, _ := windows.UTF16PtrFromString(PipeName)
 	first := true
-	for {
+	create := func() (windows.Handle, error) {
 		var sa *windows.SecurityAttributes
 		if sd, err := windows.SecurityDescriptorFromString(pipeSDDL); err == nil {
 			sa = &windows.SecurityAttributes{SecurityDescriptor: sd}
@@ -34,16 +34,29 @@ func (p *Platform) ServePipe(a *agent.Agent) {
 		h, err := windows.CreateNamedPipe(name, flags,
 			windows.PIPE_TYPE_MESSAGE|windows.PIPE_READMODE_MESSAGE|windows.PIPE_WAIT|windows.PIPE_REJECT_REMOTE_CLIENTS,
 			windows.PIPE_UNLIMITED_INSTANCES, 8192, 8192, 0, sa)
-		if err != nil {
-			p.Logf("pipe: %v", err)
-			time.Sleep(5 * time.Second)
-			continue
+		if err == nil {
+			first = false
 		}
-		first = false
+		return h, err
+	}
+	var next windows.Handle
+	for {
+		h := next
+		next = 0
+		if h == 0 {
+			var err error
+			if h, err = create(); err != nil {
+				p.Logf("pipe: %v", err)
+				time.Sleep(5 * time.Second)
+				continue
+			}
+		}
 		if err := windows.ConnectNamedPipe(h, nil); err != nil && err != windows.ERROR_PIPE_CONNECTED {
 			windows.CloseHandle(h)
 			continue
 		}
+		// Keyingi nusxa darhol yaratiladi — pipe nomi hech qachon bo'sh qolmaydi (bola nomni egallab ololmaydi).
+		next, _ = create()
 		// Mijoz PID darhol tekshiriladi: faqat xizmat o'zi ishga tushirgan yordamchi bilan gaplashamiz.
 		// Begona ulanishlar o'qilmasdan yopiladi (bloklovchi ReadFile bilan iplarni to'ldirib xizmatni qulatib bo'lmaydi).
 		var pid uint32

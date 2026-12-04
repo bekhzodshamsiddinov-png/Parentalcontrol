@@ -39,6 +39,8 @@ var (
 	pGetWindowRect      = user32.NewProc("GetWindowRect")
 	pOpenInputDesktop   = user32.NewProc("OpenInputDesktop")
 	pCloseDesktop       = user32.NewProc("CloseDesktop")
+	pSetWindowLong      = user32.NewProc("SetWindowLongPtrW")
+	pGetWindowLong      = user32.NewProc("GetWindowLongPtrW")
 	pRoundRect          = gdi32.NewProc("RoundRect")
 	pCreateSolidBrush   = gdi32.NewProc("CreateSolidBrush")
 	pCreateFont         = gdi32.NewProc("CreateFontW")
@@ -51,11 +53,14 @@ var (
 )
 
 const (
-	wsPopup        = 0x80000000
-	wsVisible      = 0x10000000
-	wsExTopmost    = 0x00000008
-	wsExToolWindow = 0x00000080
-	wsExNoActivate = 0x08000000
+	wsPopup         = 0x80000000
+	wsVisible       = 0x10000000
+	wsExTopmost     = 0x00000008
+	wsExToolWindow  = 0x00000080
+	wsExNoActivate  = 0x08000000
+	wsExLayered     = 0x00080000
+	wsExTransparent = 0x00000020
+	gwlExStyle      = ^uintptr(19) // -20
 
 	wmDestroy    = 0x0002
 	wmPaint      = 0x000F

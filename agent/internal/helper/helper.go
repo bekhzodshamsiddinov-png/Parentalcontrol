@@ -118,6 +118,14 @@ func call(pipe string, req agent.HelperReq) (agent.HelperResp, error) {
 		return resp, err
 	}
 	defer f.Close()
+	// Server haqiqiy xizmat ekanini tekshiramiz (sessiya 0): bola soxta pipe server ochgan bo'lsa, gaplashmaymiz.
+	var spid, ssid uint32
+	if err := windows.GetNamedPipeServerProcessId(windows.Handle(f.Fd()), &spid); err != nil {
+		return resp, err
+	}
+	if err := windows.ProcessIdToSessionId(spid, &ssid); err != nil || ssid != 0 {
+		return resp, fmt.Errorf("pipe server ishonchsiz (PID %d)", spid)
+	}
 	b, _ := json.Marshal(req)
 	if _, err := f.Write(b); err != nil {
 		return resp, err
@@ -142,6 +150,8 @@ func refresh() {
 			pShowWindow.Call(uintptr(app.overlay), swRestore)
 		}
 		pShowWindow.Call(uintptr(app.overlay), swShow)
+		// Shaffof/qatlamli qilib qo'yilgan bo'lsa, asl uslub qaytariladi
+		pSetWindowLong.Call(uintptr(app.overlay), gwlExStyle, wsExTopmost|wsExToolWindow)
 		x, y, w, h := virtualScreen()
 		pSetWindowPos.Call(uintptr(app.overlay), hwndTopmost, uintptr(x), uintptr(y), uintptr(w), uintptr(h), swpShowWindow)
 		pSetForeground.Call(uintptr(app.overlay))
@@ -181,6 +191,9 @@ func overlayOK() bool {
 		return false
 	}
 	if ic, _, _ := pIsIconic.Call(uintptr(app.overlay)); ic != 0 {
+		return false
+	}
+	if ex, _, _ := pGetWindowLong.Call(uintptr(app.overlay), gwlExStyle); ex&(wsExLayered|wsExTransparent) != 0 {
 		return false
 	}
 	var r rect

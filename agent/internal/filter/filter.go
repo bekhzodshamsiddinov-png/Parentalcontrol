@@ -67,11 +67,28 @@ func BuiltinCount(cat string) int { return len(builtin[cat]) }
 var googleHosts = []string{"google.com", "google.co.uz", "google.uz", "google.ru", "google.kz", "google.com.tr", "google.de", "google.co.uk", "google.com.ua", "google.by", "google.tj", "google.kg", "google.az", "google.ae"}
 
 type Matcher struct {
-	allow    map[string]bool
-	block    map[string]string // domain -> category
-	kw       map[string][]string
-	rewrite  map[string]string // exact host -> target
-	blockDoH bool
+	allow      map[string]bool
+	block      map[string]string // domain -> category
+	kw         map[string][]string
+	rewrite    map[string]string // exact host -> target
+	blockDoH   bool
+	safeGoogle bool
+}
+
+// isGoogleSearch — www.google.<har qanday mamlakat domeni> (google.fr, google.co.in, google.com.br ...).
+func isGoogleSearch(h string) bool {
+	h = strings.TrimPrefix(h, "www.")
+	if !strings.HasPrefix(h, "google.") {
+		return false
+	}
+	parts := strings.Split(strings.TrimPrefix(h, "google."), ".")
+	switch len(parts) {
+	case 1:
+		return len(parts[0]) >= 2 && len(parts[0]) <= 3
+	case 2:
+		return (parts[0] == "co" || parts[0] == "com") && len(parts[1]) == 2
+	}
+	return false
 }
 
 // New — konfiguratsiyadan Matcher yaratadi.
@@ -100,6 +117,7 @@ func New(c config.Config) *Matcher {
 		m.block[d] = "custom"
 	}
 	if c.Web.SafeSearch {
+		m.safeGoogle = true
 		for _, g := range googleHosts {
 			m.rewrite[g] = "forcesafesearch.google.com"
 			m.rewrite["www."+g] = "forcesafesearch.google.com"
@@ -159,7 +177,9 @@ func (m *Matcher) Decide(name string) Decision {
 			}
 		}
 	}
-	if t, ok := m.rewrite[name]; ok {
+	if t, ok := m.rewrite[name]; !ok && m.safeGoogle && isGoogleSearch(name) {
+		return Decision{Action: Rewrite, Target: "forcesafesearch.google.com"}
+	} else if ok {
 		return Decision{Action: Rewrite, Target: t}
 	}
 	return Decision{Action: Allow}

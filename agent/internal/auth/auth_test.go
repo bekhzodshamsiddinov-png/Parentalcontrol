@@ -87,10 +87,10 @@ func TestSessions(t *testing.T) {
 		t.Fatal("expired token accepted")
 	}
 	tok3, _ := s.Create(now)
-	for i := 1; i <= 7; i++ { // har 9 daqiqada faol, lekin 1 soatdan keyin baribir tugaydi
-		ok := s.Check(tok3, now.Add(time.Duration(i)*9*time.Minute))
-		if ok != (i*9 <= 60) {
-			t.Fatalf("absolute expiry at %d min: %v", i*9, ok)
+	for i := 1; i <= 25; i++ { // har 2.5 daqiqada faol, lekin 1 soatdan keyin baribir tugaydi
+		ok := s.Check(tok3, now.Add(time.Duration(i)*150*time.Second))
+		if ok != (i*150 <= 3600) {
+			t.Fatalf("absolute expiry at %ds: %v", i*150, ok)
 		}
 	}
 	tok2, _ := s.Create(now)

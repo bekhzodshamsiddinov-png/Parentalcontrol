@@ -182,5 +182,12 @@ func SecureDataDir(dir string) error {
 	if err := hidden(ic, dir, "/setowner", "*S-1-5-18", "/T", "/C", "/Q"); err != nil {
 		return err
 	}
-	return hidden(ic, dir, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "/T", "/C", "/Q")
+	// Ruxsatlar faqat papkaga qo'yiladi ((OI)(CI) fayllarga qo'llanmaydi), ichidagilar esa undan meros oladi.
+	if err := hidden(ic, dir, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "/C", "/Q"); err != nil {
+		return err
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) > 0 {
+		return hidden(ic, filepath.Join(dir, "*"), "/reset", "/T", "/C", "/Q")
+	}
+	return nil
 }

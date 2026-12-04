@@ -210,8 +210,13 @@ func (a *Agent) tickUsage() {
 	sess, ok := a.Plat.ActiveSession()
 	now := a.Now()
 	cfg := a.Store.Config()
-	if !ok || (sess.IsAdmin && !cfg.Protection.EnforceAdmins) {
-		// hech kim kirmagan yoki ota-ona (administrator) hisobi — cheklovlar qo'llanmaydi
+	if !ok {
+		// hech kim kirmagan (masalan, sessiya yopilgandan keyin kirish ekrani) — qulf vaqti saqlanadi,
+		// shunda bola qayta kirganda yangi 2 daqiqalik imtiyoz olmaydi
+		return
+	}
+	if sess.IsAdmin && !cfg.Protection.EnforceAdmins {
+		// ota-ona (administrator) hisobi — cheklovlar qo'llanmaydi
 		a.mu.Lock()
 		a.lockedSince = time.Time{}
 		a.mu.Unlock()
