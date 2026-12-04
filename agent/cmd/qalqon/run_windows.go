@@ -585,8 +585,10 @@ func uninstallFinish() error {
 	// Ishlayotgan exe ni o'chirish uchun kechiktirilgan buyruq
 	dir := winplat.ProgramDir()
 	script := "for /L %i in (1,1,15) do (ping -n 2 127.0.0.1 >nul & rmdir /S /Q \"" + dir + "\" 2>nul & if not exist \"" + dir + "\" exit /b 0)"
-	cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"), "/C", script)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x00000008 | 0x08000000}
+	cmdExe := filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")
+	cmd := exec.Command(cmdExe)
+	// cmd.exe \" ekranlashni tushunmaydi — buyruq qatori xom holda beriladi
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x00000008 | 0x08000000, CmdLine: `"` + cmdExe + `" /C ` + script}
 	_ = cmd.Start()
 	return nil
 }
