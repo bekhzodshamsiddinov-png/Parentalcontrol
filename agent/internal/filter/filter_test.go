@@ -36,6 +36,11 @@ func TestDecide(t *testing.T) {
 		{"dns.google", Block, "vpn"},
 		{"use-application-dns.net", NXDomain, "doh"},
 		{"kun.uz", Allow, ""},
+		{"dns.alidns.com", Block, "vpn"},
+		{"doh.unknown-resolver.net", Block, "vpn"},
+		{"dns.my-private-resolver.org", Block, "vpn"},
+		{"dns.msftncsi.com", Allow, ""},
+		{"dohod.ru", Allow, ""},
 		{"telegram.org", Allow, ""},
 		{"mail.google.com", Allow, ""},
 	}

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"qalqon/internal/agent"
@@ -62,7 +63,7 @@ type Platform struct {
 	mu      sync.Mutex
 	bk      backup
 	bkPath  string
-	DNSUp   bool
+	DNSUp   atomic.Bool
 	helper  helperState
 	Logf    func(string, ...any)
 	ExePath string
@@ -96,14 +97,15 @@ func (p *Platform) Enforce(c config.Config) []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var warn []string
-	if p.DNSUp {
+	if p.DNSUp.Load() {
 		if err := p.enforceDNS(); err != nil {
 			warn = append(warn, "DNS sozlamasi: "+err.Error())
 		}
 	} else {
 		warn = append(warn, "Mahalliy DNS filtr ishga tushmadi (53-port band bo'lishi mumkin) — saytlar filtrlanmayapti.")
 	}
-	if c.Protection.BlockDNSBypass && p.DNSUp {
+	// DNS ishlamasa ham firewall olib tashlanmaydi (fail-closed).
+	if c.Protection.BlockDNSBypass {
 		if err := ensureFirewall(); err != nil {
 			warn = append(warn, "Firewall: "+err.Error())
 		}

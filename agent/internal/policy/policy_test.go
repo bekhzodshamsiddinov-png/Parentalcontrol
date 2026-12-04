@@ -129,6 +129,21 @@ func TestJudgeProcess(t *testing.T) {
 	if v := JudgeProcess(c, u, true, sys); v.Kill {
 		t.Fatal("session 0 untouched")
 	}
+	if v := JudgeProcess(c, u, true, p("svchost.exe", `c:\users\bola\appdata\local\roblox\versions\v1\svchost.exe`)); !v.Kill {
+		t.Fatal("game renamed to svchost.exe outside Windows dir must be killed")
+	}
+	if v := JudgeProcess(c, u, true, p("svchost.exe", `c:\windows\system32\svchost.exe`)); v.Kill {
+		t.Fatal("real svchost must never be killed")
+	}
+	if v := JudgeProcess(c, u, false, p("opera.exe", `c:\users\b\appdata\local\programs\opera\opera.exe`)); !v.Kill {
+		t.Fatal("unmanaged browser")
+	}
+	if v := JudgeProcess(c, u, false, p("firefox.exe", `c:\users\b\desktop\tor browser\browser\firefox.exe`)); !v.Kill {
+		t.Fatal("tor browser by path")
+	}
+	if v := JudgeProcess(c, u, false, p("firefox.exe", `c:\program files\mozilla firefox\firefox.exe`)); v.Kill {
+		t.Fatal("normal firefox allowed")
+	}
 	if v := JudgeProcess(c, u, true, p("taskmgr.exe", "")); !v.Kill {
 		t.Fatal("taskmgr during lock")
 	}

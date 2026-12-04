@@ -14,8 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: agent } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with: { go-version-file: agent/go.mod, cache-dependency-path: agent/go.sum }
       - run: go vet ./... && GOOS=windows go vet ./...
       - run: go test -race -count=1 ./...
@@ -29,8 +29,8 @@ jobs:
     timeout-minutes: 25
     defaults: { run: { working-directory: agent, shell: pwsh } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with: { go-version-file: agent/go.mod, cache-dependency-path: agent/go.sum }
       - name: Unit tests (Windows)
         run: go test -count=1 ./...
@@ -52,7 +52,7 @@ jobs:
       - name: Service log on failure
         if: failure()
         run: Get-Content "$env:ProgramData\Qalqon\qalqon.log" -ErrorAction SilentlyContinue
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: qalqon-windows

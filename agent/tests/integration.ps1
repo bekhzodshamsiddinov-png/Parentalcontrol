@@ -117,7 +117,8 @@ Write-Host "Ogohlantirishlar: $($st.warnings -join ' | ')"
 Write-Host "== Sozlamalarni o'zgartirish"
 $cfg = $st.config
 $cfg.web.block = @('example.org')
-$cfg.apps.rules = @(@{ name = 'Notepad'; match = 'notepad.exe'; limit = 0 })
+$cfg.apps.rules = @(@{ name = 'Test ilova'; match = 'qtestapp.exe'; limit = 0 })
+$cfg.apps.blockGames = $true
 $x = Api PUT '/api/config' $cfg $sess
 Ok ($x.code -eq 200) "sozlama saqlandi ($($x.body.Substring(0, [Math]::Min(120, $x.body.Length))))"
 Start-Sleep -Seconds 1
@@ -128,15 +129,41 @@ $x = Api PUT '/api/config' $bad $sess
 Ok ($x.code -eq 400) "noto'g'ri sozlama rad etildi"
 
 Write-Host "== Ilovani bloklash"
-$np = Start-Process notepad.exe -PassThru
-Start-Sleep -Seconds 5
-$alive = Get-Process -Id $np.Id -ErrorAction SilentlyContinue
-if ($np.SessionId -eq 0) {
-  Write-Host "::warning::Test sessiya 0 da ishlayapti — ilova bloklash testi o'tkazib yuborildi"
-  if ($alive) { Stop-Process -Id $np.Id -Force }
-} else {
-  Ok ($null -eq $alive) "bloklangan ilova (notepad) avtomatik yopildi (sessiya $($np.SessionId))"
+function TryRun($path, $label) {
+  New-Item -ItemType Directory -Force -Path (Split-Path $path) | Out-Null
+  Copy-Item "$env:SystemRoot\System32\PING.EXE" $path -Force
+  $p = Start-Process $path -ArgumentList '-n','60','127.0.0.1' -PassThru -WindowStyle Hidden
+  Start-Sleep -Seconds 6
+  $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+  if ($alive) { Stop-Process -Id $p.Id -Force }
+  Ok ($null -eq $alive) "$label avtomatik yopildi (sessiya $($me.SessionId))"
 }
+if ($me.SessionId -eq 0) {
+  Write-Host "::warning::Test sessiya 0 da — ilova bloklash testlari o'tkazib yuborildi"
+} else {
+  TryRun "$env:TEMP\qt\qtestapp.exe" "ota-ona bloklagan ilova"
+  TryRun "$env:LOCALAPPDATA\Roblox\Versions\v1\svchost.exe" "svchost.exe deb qayta nomlangan o'yin"
+  TryRun "$env:TEMP\qt\opera.exe" "nazoratsiz brauzer (Opera)"
+  TryRun "$env:TEMP\qt\v2rayN.exe" "VPN ilovasi (v2rayN)"
+  # nazorat: oddiy ilova yopilmasligi kerak
+  Copy-Item "$env:SystemRoot\System32\PING.EXE" "$env:TEMP\qt\homework.exe" -Force
+  $p = Start-Process "$env:TEMP\qt\homework.exe" -ArgumentList '-n','60','127.0.0.1' -PassThru -WindowStyle Hidden
+  Start-Sleep -Seconds 6
+  Ok ($null -ne (Get-Process -Id $p.Id -ErrorAction SilentlyContinue)) "oddiy ilova yopilmadi"
+  Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host "== Pipe himoyasi"
+try {
+  $pc = New-Object System.IO.Pipes.NamedPipeClientStream('.', 'qalqon-helper', [System.IO.Pipes.PipeDirection]::InOut)
+  $pc.Connect(3000)
+  $bytes = [Text.Encoding]::UTF8.GetBytes('{"type":"request","minutes":60,"reason":"soxta"}')
+  try { $pc.Write($bytes, 0, $bytes.Length); $buf = New-Object byte[] 4096; $n = $pc.Read($buf, 0, 4096) } catch { $n = 0 }
+  $pc.Dispose()
+  Ok ($n -eq 0) "begona jarayon pipe orqali so'rov yubora olmaydi"
+} catch { Ok $true "begona jarayon pipe'ga ulana olmadi" }
+$st2 = (Api GET '/api/status' $null $sess).body | ConvertFrom-Json
+Ok (@($st2.requests | Where-Object { $_.reason -eq 'soxta' }).Count -eq 0) "soxta so'rov yaratilmadi"
 
 Write-Host "== Qulflash"
 $x = Api POST '/api/action' @{ action = 'lock' } $sess
@@ -172,7 +199,7 @@ Ok ($LASTEXITCODE -ne 0) "noto'g'ri PIN bilan o'chirib bo'lmaydi"
 Ok ((Get-Service Qalqon -ErrorAction SilentlyContinue).Status -eq 'Running') "xizmat hali ishlayapti"
 & $Exe uninstall --pin $PIN 2>&1 | Write-Host
 Ok ($LASTEXITCODE -eq 0) "to'g'ri PIN bilan o'chirildi"
-Start-Sleep -Seconds 8
+for ($i = 0; $i -lt 30 -and (Test-Path "$env:ProgramFiles\Qalqon"); $i++) { Start-Sleep -Seconds 1 }
 Ok ($null -eq (Get-Service Qalqon -ErrorAction SilentlyContinue)) "xizmat o'chirildi"
 $after = Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -notmatch 'Loopback' }
 $after | Format-Table InterfaceAlias, ServerAddresses | Out-String | Write-Host

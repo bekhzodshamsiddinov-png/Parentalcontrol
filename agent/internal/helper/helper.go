@@ -40,12 +40,8 @@ var app = &ui{}
 
 // Run — yordamchini ishga tushiradi (bloklovchi). pipe — xizmat pipe nomi.
 func Run(pipe string, demo *agent.HelperResp) error {
-	// bitta sessiyada faqat bitta nusxa
-	m, err := windows.CreateMutex(nil, false, utf16(`Local\QalqonHelper`))
-	if err == windows.ERROR_ALREADY_EXISTS {
-		return nil
-	}
-	defer windows.CloseHandle(m)
+	// Eslatma: mutex ishlatilmaydi — bola oldindan mutex yaratib yordamchini to'xtatib qo'ya olmasin.
+	// Bitta nusxani xizmatning o'zi kafolatlaydi.
 	pSetProcessDPIAware.Call()
 	app.pipe = pipe
 	if demo != nil {
@@ -60,10 +56,7 @@ func Run(pipe string, demo *agent.HelperResp) error {
 		wc.Size = uint32(unsafe.Sizeof(wc))
 		pRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc)))
 	}
-	x, y, w, h := metric(smXVirtual), metric(smYVirtual), metric(smCXVirtual), metric(smCYVirtual)
-	if w == 0 {
-		w, h = metric(smCXScreen), metric(smCYScreen)
-	}
+	x, y, w, h := virtualScreen()
 	ov, _, _ := pCreateWindowEx.Call(wsExTopmost|wsExToolWindow, uintptr(unsafe.Pointer(utf16("QalqonOverlay"))), uintptr(unsafe.Pointer(utf16("Qalqon"))),
 		wsPopup, uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, uintptr(inst), 0)
 	sw, sh := metric(smCXScreen), metric(smCYScreen)
@@ -88,7 +81,7 @@ func Run(pipe string, demo *agent.HelperResp) error {
 func poll() {
 	for {
 		if !app.demo {
-			req := agent.HelperReq{Type: "heartbeat", Idle: idleSeconds()}
+			req := agent.HelperReq{Type: "heartbeat", Idle: idleSeconds(), WsLocked: workstationLocked(), OverlayOK: overlayOK()}
 			app.mu.Lock()
 			req.LastSeq = app.lastSeq
 			app.mu.Unlock()
@@ -144,8 +137,13 @@ func refresh() {
 	showToast := time.Now().Before(app.toastTill) && app.toastText != "" && !locked
 	app.mu.Unlock()
 	if locked {
+		// Har safar to'liq geometriya va holat qayta o'rnatiladi (boshqa jarayon oynani surib/kichraytirib qo'ysa ham)
+		if r, _, _ := pIsIconic.Call(uintptr(app.overlay)); r != 0 {
+			pShowWindow.Call(uintptr(app.overlay), swRestore)
+		}
 		pShowWindow.Call(uintptr(app.overlay), swShow)
-		pSetWindowPos.Call(uintptr(app.overlay), hwndTopmost, 0, 0, 0, 0, 0x0001|0x0002) // NOSIZE|NOMOVE
+		x, y, w, h := virtualScreen()
+		pSetWindowPos.Call(uintptr(app.overlay), hwndTopmost, uintptr(x), uintptr(y), uintptr(w), uintptr(h), swpShowWindow)
 		pSetForeground.Call(uintptr(app.overlay))
 		pInvalidateRect.Call(uintptr(app.overlay), 0, 0)
 	} else {
@@ -161,6 +159,44 @@ func refresh() {
 	} else {
 		pShowWindow.Call(uintptr(app.toast), swHide)
 	}
+}
+
+func virtualScreen() (x, y, w, h int32) {
+	x, y, w, h = metric(smXVirtual), metric(smYVirtual), metric(smCXVirtual), metric(smCYVirtual)
+	if w == 0 {
+		x, y, w, h = 0, 0, metric(smCXScreen), metric(smCYScreen)
+	}
+	return
+}
+
+// overlayOK — qulf holatida oyna ko'rinib, butun ekranni qoplab turibdimi.
+func overlayOK() bool {
+	app.mu.Lock()
+	locked := app.resp.Status.Locked
+	app.mu.Unlock()
+	if !locked {
+		return true
+	}
+	if v, _, _ := pIsWindowVisible.Call(uintptr(app.overlay)); v == 0 {
+		return false
+	}
+	if ic, _, _ := pIsIconic.Call(uintptr(app.overlay)); ic != 0 {
+		return false
+	}
+	var r rect
+	pGetWindowRect.Call(uintptr(app.overlay), uintptr(unsafe.Pointer(&r)))
+	x, y, w, h := virtualScreen()
+	return r.Left <= x && r.Top <= y && r.Right >= x+w && r.Bottom >= y+h
+}
+
+// workstationLocked — Windows ekrani qulflangan (Win+L) bo'lsa kirish stoli ochilmaydi.
+func workstationLocked() bool {
+	d, _, _ := pOpenInputDesktop.Call(0, 0, 0x0100) // DESKTOP_SWITCHDESKTOP
+	if d == 0 {
+		return true
+	}
+	pCloseDesktop.Call(d)
+	return false
 }
 
 func wndProc(hwnd windows.HWND, m uint32, wp, lp uintptr) uintptr {

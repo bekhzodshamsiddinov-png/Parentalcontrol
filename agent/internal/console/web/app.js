@@ -86,7 +86,7 @@
     try { s = await api('GET', '/api/session'); } catch (e) { /* */ }
     if (s.authed) { return start(); }
     const err = h('div', { class: 'err' });
-    const inp = h('input', { class: 'pin', type: 'password', inputmode: 'numeric', autocomplete: 'current-password', maxlength: '64', placeholder: '••••••', 'aria-label': 'PIN kod' });
+    const inp = h('input', { class: 'pin', type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '64', placeholder: '••••••', 'aria-label': 'PIN kod' });
     const btn = h('button', { class: 'btn block', type: 'submit' }, 'Kirish');
     const lockMsg = (sec) => { err.textContent = 'Juda ko\'p noto\'g\'ri urinish. ' + Math.ceil(sec / 60) + ' daqiqadan so\'ng qayta urinib ko\'ring.'; };
     if (s.lockedOut) lockMsg(s.retryIn);
@@ -291,15 +291,16 @@
       const P = D.config.protection;
       const nm = h('input', { class: 'inp', value: D.config.childName, maxlength: 40 });
       nm.addEventListener('change', () => saveCfg((c) => { c.childName = nm.value; }));
-      const oldP = h('input', { class: 'inp', type: 'password', placeholder: 'Joriy PIN', autocomplete: 'current-password' });
-      const newP = h('input', { class: 'inp', type: 'password', placeholder: 'Yangi PIN (kamida 6 belgi)', autocomplete: 'new-password' });
-      const newP2 = h('input', { class: 'inp', type: 'password', placeholder: 'Yangi PIN takror', autocomplete: 'new-password' });
-      const unP = h('input', { class: 'inp', type: 'password', placeholder: 'PIN', autocomplete: 'current-password' });
+      const oldP = h('input', { class: 'inp', type: 'password', placeholder: 'Joriy PIN', autocomplete: 'off' });
+      const newP = h('input', { class: 'inp', type: 'password', placeholder: 'Yangi PIN (kamida 6 belgi)', autocomplete: 'off' });
+      const newP2 = h('input', { class: 'inp', type: 'password', placeholder: 'Yangi PIN takror', autocomplete: 'off' });
+      const unP = h('input', { class: 'inp', type: 'password', placeholder: 'PIN', autocomplete: 'off' });
       const prot = (k, t, d) => h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 't' }, t), h('div', { class: 'muted small' }, d)), sw(P[k], () => saveCfg((c) => { c.protection[k] = !c.protection[k]; }), t));
       return [
         h('h2', null, 'Sozlamalar'), h('p', { class: 'sub' }, 'Himoya, PIN va dastur'),
         h('div', { class: 'card' }, h('h3', null, 'Farzand'), h('div', { class: 'addrow' }, nm)),
         h('div', { class: 'card' }, h('h3', null, 'Aylanib o\'tishdan himoya'),
+          prot('blockUnmanagedBrowsers', 'Nazoratsiz brauzer va VPN ilovalarini yopish', 'Opera, Vivaldi, Tor, Psiphon, v2rayN, GoodbyeDPI kabi filtrni chetlab o\'tadigan dasturlar ochilishi bilan yopiladi'),
           prot('blockDnsBypass', 'Boshqa DNS serverlarni bloklash', 'Brauzer yoki ilova o\'z DNS serveridan foydalana olmaydi (53/853 portlar yopiladi)'),
           prot('browserPolicies', 'Brauzer siyosatlari', 'Inkognito rejimi, “Secure DNS” va mehmon rejimi o\'chiriladi (Chrome, Edge, Yandex, Firefox)'),
           prot('safeBoot', 'Xavfsiz rejimda ham ishlash', 'Kompyuter Safe Mode\'da yuklansa ham himoya ishlaydi')),
@@ -332,6 +333,15 @@
     return h('div', null, list.map((e) => h('div', { class: 'row ev' }, h('span', { class: 'k ' + e.kind }, kind[e.kind] || e.kind),
       h('div', { class: 'grow trunc' }, e.detail + (e.category ? ' · ' + (CATS[e.category] ? CATS[e.category][0] : e.category) : '')), h('span', { class: 'muted small' }, fmtTime(e.time)))));
   }
+
+  // Ota-ona paneli bolaning brauzerida ochiq qolib ketmasligi uchun: 5 daqiqa yashirin tursa — chiqish.
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (D && hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000) {
+      api('POST', '/api/logout', {}).catch(() => {}).finally(() => { D = null; renderLogin(); });
+    }
+  });
 
   renderLogin();
 })();

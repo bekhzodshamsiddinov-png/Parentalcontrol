@@ -30,12 +30,13 @@ type Server struct {
 	udp     []net.PacketConn
 	tcp     []net.Listener
 	tcpSem  chan struct{}
+	udpSem  chan struct{}
 	closing atomic.Bool
 	served  atomic.Uint64
 }
 
 func New(m *filter.Matcher, up Upstream) *Server {
-	s := &Server{up: up, cache: newCache(10000), tcpSem: make(chan struct{}, 64), Logf: log.Printf}
+	s := &Server{up: up, cache: newCache(10000), tcpSem: make(chan struct{}, 64), udpSem: make(chan struct{}, 512), Logf: log.Printf}
 	s.matcher.Store(m)
 	return s
 }
@@ -53,12 +54,12 @@ func (s *Server) Listen(addrs []string) error {
 	var errs []error
 	ok := 0
 	for _, a := range addrs {
-		pc, err := net.ListenPacket("udp", a)
+		pc, err := listenConfig.ListenPacket(context.Background(), "udp", a)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		ln, err := net.Listen("tcp", a)
+		ln, err := listenConfig.Listen(context.Background(), "tcp", a)
 		if err != nil {
 			pc.Close()
 			errs = append(errs, err)
@@ -118,7 +119,13 @@ func (s *Server) serveUDP(pc net.PacketConn) {
 			continue
 		}
 		q := append([]byte(nil), buf[:n]...)
+		select {
+		case s.udpSem <- struct{}{}:
+		default:
+			continue // juda ko'p parallel so'rov — tashlab yuboramiz (mijoz qayta so'raydi)
+		}
 		go func() {
+			defer func() { <-s.udpSem }()
 			resp := s.Handle(q)
 			if resp == nil {
 				return

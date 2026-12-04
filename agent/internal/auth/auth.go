@@ -19,8 +19,9 @@ const (
 	MaxPINLen   = 64
 	MaxAttempts = 5
 	BaseLockout = 5 * time.Minute
-	MaxLockout  = 24 * time.Hour
-	SessionTTL  = 20 * time.Minute
+	MaxLockout  = time.Hour // bola ota-onani butunlay chetlata olmasligi uchun cheklangan; administrator reset-pin bilan tiklaydi
+	SessionTTL  = 10 * time.Minute
+	SessionMax  = time.Hour
 	MaxSessions = 16
 )
 
@@ -126,9 +127,10 @@ func (g *Guard) Success() {
 type Sessions struct {
 	mu sync.Mutex
 	m  map[string]time.Time // sha256(token) -> expiry
+	c  map[string]time.Time // sha256(token) -> yaratilgan vaqt
 }
 
-func NewSessions() *Sessions { return &Sessions{m: map[string]time.Time{}} }
+func NewSessions() *Sessions { return &Sessions{m: map[string]time.Time{}, c: map[string]time.Time{}} }
 
 func tokenKey(t string) string {
 	s := sha256.Sum256([]byte(t))
@@ -146,6 +148,7 @@ func (s *Sessions) Create(now time.Time) (string, error) {
 	for k, exp := range s.m {
 		if now.After(exp) {
 			delete(s.m, k)
+			delete(s.c, k)
 		}
 	}
 	for len(s.m) >= MaxSessions { // eng eskisini o'chirish
@@ -157,8 +160,10 @@ func (s *Sessions) Create(now time.Time) (string, error) {
 			}
 		}
 		delete(s.m, oldK)
+		delete(s.c, oldK)
 	}
 	s.m[tokenKey(tok)] = now.Add(SessionTTL)
+	s.c[tokenKey(tok)] = now
 	return tok, nil
 }
 
@@ -171,8 +176,9 @@ func (s *Sessions) Check(tok string, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	exp, ok := s.m[k]
-	if !ok || now.After(exp) {
+	if !ok || now.After(exp) || now.Sub(s.c[k]) > SessionMax {
 		delete(s.m, k)
+		delete(s.c, k)
 		return false
 	}
 	s.m[k] = now.Add(SessionTTL)
@@ -182,11 +188,13 @@ func (s *Sessions) Check(tok string, now time.Time) bool {
 func (s *Sessions) Revoke(tok string) {
 	s.mu.Lock()
 	delete(s.m, tokenKey(tok))
+	delete(s.c, tokenKey(tok))
 	s.mu.Unlock()
 }
 
 func (s *Sessions) RevokeAll() {
 	s.mu.Lock()
 	s.m = map[string]time.Time{}
+	s.c = map[string]time.Time{}
 	s.mu.Unlock()
 }

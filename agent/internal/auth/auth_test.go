@@ -64,7 +64,7 @@ func TestGuardLockout(t *testing.T) {
 	g.Level = 40
 	g.Failures = 4
 	g.Fail(now)
-	if _, d := g.Locked(now); d != MaxLockout {
+	if _, d := g.Locked(now); d != MaxLockout || MaxLockout > time.Hour {
 		t.Fatalf("cap: %v", d)
 	}
 	g.Success()
@@ -85,6 +85,13 @@ func TestSessions(t *testing.T) {
 	}
 	if s.Check(tok, now.Add(time.Minute+SessionTTL+time.Second)) {
 		t.Fatal("expired token accepted")
+	}
+	tok3, _ := s.Create(now)
+	for i := 1; i <= 7; i++ { // har 9 daqiqada faol, lekin 1 soatdan keyin baribir tugaydi
+		ok := s.Check(tok3, now.Add(time.Duration(i)*9*time.Minute))
+		if ok != (i*9 <= 60) {
+			t.Fatalf("absolute expiry at %d min: %v", i*9, ok)
+		}
 	}
 	tok2, _ := s.Create(now)
 	s.Revoke(tok2)

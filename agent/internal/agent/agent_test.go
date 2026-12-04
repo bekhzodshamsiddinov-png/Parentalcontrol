@@ -1,9 +1,13 @@
 package agent
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"qalqon/internal/auth"
 	"qalqon/internal/config"
 	"qalqon/internal/policy"
 	"qalqon/internal/store"
@@ -58,10 +62,18 @@ func TestUsageCountingAndLock(t *testing.T) {
 	}
 	// Heartbeat bo'lsa uzilmaydi
 	*now = now.Add(2 * time.Minute)
-	a.HandleHelper(HelperReq{Type: "heartbeat"}, true)
+	a.HandleHelper(HelperReq{Type: "heartbeat", OverlayOK: true}, true)
 	a.tickUsage()
 	if fp.Disc != 1 {
 		t.Fatal("no disconnect with live helper")
+	}
+	// qulf oynasi surib qo'yilgan (OverlayOK=false) -> uziladi
+	*now = now.Add(2 * time.Minute)
+	a.HandleHelper(HelperReq{Type: "heartbeat", OverlayOK: false}, true)
+	a.HandleHelper(HelperReq{Type: "heartbeat", OverlayOK: false}, true)
+	a.tickUsage()
+	if fp.Disc != 2 {
+		t.Fatalf("hidden overlay must disconnect: %d", fp.Disc)
 	}
 	// bonus -> ochiladi
 	if err := a.AddBonus(15); err != nil {
@@ -75,7 +87,7 @@ func TestUsageCountingAndLock(t *testing.T) {
 func TestIdleNotCounted(t *testing.T) {
 	a, _, now := newAgent(t)
 	for i := 0; i < 8; i++ {
-		a.HandleHelper(HelperReq{Type: "heartbeat", Idle: 600}, true)
+		a.HandleHelper(HelperReq{Type: "heartbeat", Idle: 1300}, true)
 		a.tickUsage()
 		*now = now.Add(15 * time.Second)
 	}
@@ -85,7 +97,7 @@ func TestIdleNotCounted(t *testing.T) {
 	// untrusted heartbeat idle qiymatini o'zgartira olmaydi
 	a2, _, now2 := newAgent(t)
 	for i := 0; i < 8; i++ {
-		a2.HandleHelper(HelperReq{Type: "heartbeat", Idle: 600}, false)
+		a2.HandleHelper(HelperReq{Type: "heartbeat", Idle: 1300}, false)
 		a2.tickUsage()
 		*now2 = now2.Add(15 * time.Second)
 	}
@@ -129,11 +141,14 @@ func TestProcessKillAndAppLimit(t *testing.T) {
 
 func TestRequestsFlow(t *testing.T) {
 	a, _, _ := newAgent(t)
-	r := a.HandleHelper(HelperReq{Type: "request", Minutes: 30, Reason: "Uy vazifasi"}, false)
+	if r := a.HandleHelper(HelperReq{Type: "request", Minutes: 30, Reason: "soxta"}, false); r.Error == "" {
+		t.Fatal("untrusted request accepted")
+	}
+	r := a.HandleHelper(HelperReq{Type: "request", Minutes: 30, Reason: "Uy vazifasi"}, true)
 	if r.Error != "" || r.Pending != 1 {
 		t.Fatalf("%+v", r)
 	}
-	if r := a.HandleHelper(HelperReq{Type: "request", Minutes: 500}, false); r.Error == "" {
+	if r := a.HandleHelper(HelperReq{Type: "request", Minutes: 500}, true); r.Error == "" {
 		t.Fatal("bad minutes accepted")
 	}
 	id := a.Store.State().Requests[0].ID
@@ -167,6 +182,26 @@ func TestLoginLockout(t *testing.T) {
 	tok, _, err := a.Login("Oila2026")
 	if err != nil || !a.Sessions.Check(tok, *now) {
 		t.Fatal(err)
+	}
+}
+
+func TestTimeZoneFixedAndPINReset(t *testing.T) {
+	st, _ := store.Open(t.TempDir())
+	_ = st.UpdateNow(func(s *store.State) { s.TZOffset, s.TZSet = 5*3600, true })
+	a := New(st, &FakePlatform{})
+	if _, off := a.Now().Zone(); off != 5*3600 {
+		t.Fatal("fixed zone not used")
+	}
+	h, _ := auth.NewHash("Tiklangan-1")
+	b, _ := json.Marshal(h)
+	os.WriteFile(filepath.Join(st.Dir(), PINResetFile), b, 0o600)
+	_ = st.UpdateNow(func(s *store.State) { s.Guard.LockedUntil = time.Now().Add(time.Hour) })
+	a.checkPINReset()
+	if _, err := a.VerifyPIN("Tiklangan-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(st.Dir(), PINResetFile)); err == nil {
+		t.Fatal("reset file must be removed")
 	}
 }
 

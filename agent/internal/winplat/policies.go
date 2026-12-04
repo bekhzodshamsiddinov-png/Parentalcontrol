@@ -44,6 +44,7 @@ func desiredPolicies(c config.Config) []regVal {
 	chromium(`SOFTWARE\Policies\Microsoft\Edge`, "InPrivateModeAvailability")
 	chromium(`SOFTWARE\Policies\YandexBrowser`, "IncognitoModeAvailability")
 	chromium(`SOFTWARE\Policies\BraveSoftware\Brave`, "IncognitoModeAvailability")
+	chromium(`SOFTWARE\Policies\Chromium`, "IncognitoModeAvailability") // ungoogled/portable Chromium
 	bing := uint32(0)
 	if c.Web.SafeSearch {
 		bing = 2

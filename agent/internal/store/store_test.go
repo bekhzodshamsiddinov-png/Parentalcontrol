@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"os"
 	"runtime"
 	"path/filepath"
@@ -73,6 +74,10 @@ func TestRollDayAndRequests(t *testing.T) {
 	if _, err := AddRequest(&st, now, 15, "x"); err == nil {
 		t.Fatal("4th pending should fail")
 	}
+	RollDay(&st, "2026-12-02") // orqaga — e'tiborsiz
+	if st.Usage.Minutes != 50 {
+		t.Fatal("backward date must not reset usage")
+	}
 	RollDay(&st, "2026-12-04")
 	if st.Usage.Minutes != 0 || len(st.History) != 1 || st.History[0].Minutes != 50 {
 		t.Fatal("roll failed")
@@ -94,8 +99,18 @@ func TestEventDedup(t *testing.T) {
 	if !s.AddEvent(now.Add(61*time.Second), "web", "tiktok.com", "social") {
 		t.Fatal()
 	}
+	if s.AddEvent(now.Add(70*time.Second), "web", "random123.tiktok.com", "social") {
+		t.Fatal("subdomain flood must dedup by base domain")
+	}
+	s.AddEvent(now, "tamper", "muhim", "")
 	for i := 0; i < 500; i++ {
 		s.AddEvent(now, "system", "x", "")
+	}
+	for i := 0; i < 100; i++ {
+		s.AddEvent(now.Add(time.Duration(i)*time.Hour), "web", fmt.Sprintf("d%d.com", i), "")
+	}
+	if BaseDomain("a.b.example.co.uz") != "example.co.uz" || BaseDomain("x.tiktok.com") != "tiktok.com" {
+		t.Fatal("basedomain")
 	}
 	if len(s.State().Events) > maxEvents {
 		t.Fatal("cap")

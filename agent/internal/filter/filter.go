@@ -71,6 +71,7 @@ type Matcher struct {
 	block   map[string]string // domain -> category
 	kw      map[string][]string
 	rewrite map[string]string // exact host -> target
+	blockDoH bool
 }
 
 // New — konfiguratsiyadan Matcher yaratadi.
@@ -90,6 +91,9 @@ func New(c config.Config) *Matcher {
 		}
 		if k := keywords[cat]; k != nil {
 			m.kw[cat] = k
+		}
+		if cat == config.CatVPN {
+			m.blockDoH = true
 		}
 	}
 	for _, d := range c.Web.Block {
@@ -145,6 +149,9 @@ func (m *Matcher) Decide(name string) Decision {
 	if cat, ok := suffixCat(name, m.block); ok {
 		return Decision{Action: Block, Category: cat}
 	}
+	if m.blockDoH && looksLikeResolver(name) {
+		return Decision{Action: Block, Category: config.CatVPN}
+	}
 	for cat, words := range m.kw {
 		for _, w := range words {
 			if strings.Contains(name, w) && !keywordExceptions[name] {
@@ -156,6 +163,22 @@ func (m *Matcher) Decide(name string) Decision {
 		return Decision{Action: Rewrite, Target: t}
 	}
 	return Decision{Action: Allow}
+}
+
+// looksLikeResolver — ro'yxatda yo'q DoH/DoT serverlari odatda "dns.", "doh.", "dot." bilan boshlanadi.
+func looksLikeResolver(name string) bool {
+	if strings.HasSuffix(name, "msftncsi.com") || strings.HasSuffix(name, "msftconnecttest.com") {
+		return false // Windows internet tekshiruvi
+	}
+	first, _, ok := strings.Cut(name, ".")
+	if !ok {
+		return false
+	}
+	switch first {
+	case "dns", "doh", "dot", "dns1", "dns2", "dns3", "dns64", "doh1", "doh2", "dnsovertls", "dns-over-https", "secure-dns", "securedns", "family-dns", "dns-family":
+		return true
+	}
+	return strings.Contains(name, "dnscrypt") || strings.Contains(name, "-doh.") || strings.Contains(name, ".doh.")
 }
 
 func suffixIn(name string, set map[string]bool) bool {

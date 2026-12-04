@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -46,6 +47,9 @@ type State struct {
 	Requests  []Request  `json:"requests"`
 	Events    []Event    `json:"events"`
 	Installed time.Time  `json:"installed"`
+	// TZOffset — o'rnatishdagi vaqt mintaqasi (soniya). Bola vaqt mintaqasini o'zgartirib limitni nolga tushira olmaydi.
+	TZOffset int  `json:"tzOffset"`
+	TZSet    bool `json:"tzSet"`
 }
 
 const (
@@ -61,7 +65,9 @@ type Store struct {
 	st    State
 	dirty bool
 	// takroriy veb-hodisalarni kamaytirish
-	lastWeb map[string]time.Time
+	lastWeb   map[string]time.Time
+	rateStart time.Time
+	rateN     int
 }
 
 func Open(dir string) (*Store, error) {
@@ -188,10 +194,18 @@ func (s *Store) AddEvent(now time.Time, kind, detail, cat string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if kind == "web" || kind == "app" {
-		key := kind + "|" + detail
+		key := kind + "|" + BaseDomain(detail)
 		if t, ok := s.lastWeb[key]; ok && now.Sub(t) < time.Minute {
 			return false
 		}
+		// umumiy cheklov: daqiqasiga 30 tadan ko'p veb/ilova hodisasi yozilmaydi
+		if now.Sub(s.rateStart) > time.Minute {
+			s.rateStart, s.rateN = now, 0
+		}
+		if s.rateN >= 30 {
+			return false
+		}
+		s.rateN++
 		s.lastWeb[key] = now
 		if len(s.lastWeb) > 2000 {
 			s.lastWeb = map[string]time.Time{}
@@ -199,16 +213,44 @@ func (s *Store) AddEvent(now time.Time, kind, detail, cat string) bool {
 		s.st.Usage.Blocked++
 	}
 	s.st.Events = append(s.st.Events, Event{Time: now, Kind: kind, Detail: detail, Category: cat})
-	if n := len(s.st.Events); n > maxEvents {
-		s.st.Events = append([]Event(nil), s.st.Events[n-maxEvents:]...)
+	if len(s.st.Events) > maxEvents {
+		// avval eng eski veb/ilova hodisasini o'chiramiz — himoya va PIN hodisalari saqlanib qoladi
+		drop := 0
+		for i, e := range s.st.Events {
+			if e.Kind == "web" || e.Kind == "app" {
+				drop = i
+				break
+			}
+		}
+		s.st.Events = append(s.st.Events[:drop:drop], s.st.Events[drop+1:]...)
 	}
 	s.dirty = true
 	return true
 }
 
+// BaseDomain — "a.b.example.co.uz" -> "example.co.uz" (taxminiy ro'yxatdan o'tgan domen).
+func BaseDomain(d string) string {
+	p := strings.Split(d, ".")
+	if len(p) <= 2 {
+		return d
+	}
+	n := 2
+	if len(p[len(p)-1]) == 2 {
+		switch p[len(p)-2] {
+		case "co", "com", "org", "net", "gov", "edu", "ac", "uz":
+			n = 3
+		}
+	}
+	if n > len(p) {
+		n = len(p)
+	}
+	return strings.Join(p[len(p)-n:], ".")
+}
+
 // RollDay — yangi kun boshlanganda kunlik hisobni arxivlaydi.
 func RollDay(st *State, today string) {
-	if st.Usage.Date == today {
+	// Faqat oldinga: sana orqaga ketsa (soat/mintaqa o'zgartirilgan) hisob nolga tushmaydi.
+	if st.Usage.Date == today || (st.Usage.Date != "" && today < st.Usage.Date) {
 		return
 	}
 	if st.Usage.Date != "" {

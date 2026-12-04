@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -52,6 +53,9 @@ func run(cmd string, args []string) error {
 		return uninstall(args)
 	case "uninstall-finish":
 		return uninstallFinish()
+	case "reset-pin":
+		interactive = true
+		return resetPIN()
 	case "helper":
 		return helper.Run(winplat.PipeName, nil)
 	case "helper-demo":
@@ -111,15 +115,8 @@ func (s *service) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- sv
 	}
 	plat := winplat.New(dir)
 	a := agent.New(stor, plat)
-	if err := a.DNS.Listen([]string{"127.0.0.1:53", "[::1]:53"}); err != nil {
-		log.Printf("DNS listen: %v", err)
-	} else {
-		plat.DNSUp = true
-	}
 	cs := &console.Server{A: a, Port: consolePort}
-	if err := cs.Listen(); err != nil {
-		log.Printf("console: %v", err)
-	}
+	startListeners(a, plat, cs)
 	a.UninstallFunc = func() error {
 		log.Printf("o'chirish boshlandi")
 		a.Stop()
@@ -141,6 +138,7 @@ func (s *service) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- sv
 				// Faqat administrator to'xtata oladi; hodisa jurnalga yoziladi.
 				a.Store.AddEvent(time.Now(), "tamper", "Himoya xizmati to'xtatildi", "")
 			}
+			close(stopListen)
 			a.Stop()
 			a.DNS.Close()
 			cs.Close()
@@ -149,6 +147,53 @@ func (s *service) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- sv
 		}
 	}
 	return false, 0
+}
+
+var stopListen = make(chan struct{})
+
+// startListeners — DNS va panel portlarini egallaydi; muvaffaqiyatsiz bo'lsa, portni band qilgan
+// foydalanuvchi jarayonini to'xtatib qayta urinadi (fonda, to'xtovsiz).
+func startListeners(a *agent.Agent, plat *winplat.Platform, cs *console.Server) {
+	tryDNS := func() bool {
+		if err := a.DNS.Listen([]string{"127.0.0.1:53", "[::1]:53"}); err != nil {
+			if k := winplat.KillPortSquatters(53); len(k) > 0 {
+				a.Store.AddEvent(time.Now(), "tamper", fmt.Sprintf("53-portni egallagan jarayon to'xtatildi (PID %v)", k), "")
+			}
+			log.Printf("DNS listen: %v", err)
+			return false
+		}
+		plat.DNSUp.Store(true)
+		return true
+	}
+	tryConsole := func() bool {
+		if err := cs.Listen(); err != nil {
+			if k := winplat.KillPortSquatters(consolePort); len(k) > 0 {
+				a.Store.AddEvent(time.Now(), "tamper", fmt.Sprintf("Panel portini egallagan jarayon to'xtatildi (PID %v)", k), "")
+			}
+			log.Printf("console: %v", err)
+			return false
+		}
+		return true
+	}
+	dnsOK, conOK := tryDNS(), tryConsole()
+	if dnsOK && conOK {
+		return
+	}
+	go func() {
+		for !(dnsOK && conOK) {
+			select {
+			case <-stopListen:
+				return
+			case <-time.After(2 * time.Second):
+			}
+			if !dnsOK {
+				dnsOK = tryDNS()
+			}
+			if !conOK {
+				conOK = tryConsole()
+			}
+		}
+	}()
 }
 
 func spawnDetached(exe string, args ...string) error {
@@ -530,17 +575,66 @@ func uninstallFinish() error {
 		}
 		m.Disconnect()
 	}
-	// Qolgan helper jarayonlari
-	_ = exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "taskkill.exe"), "/F", "/IM", "qalqon.exe", "/FI", fmt.Sprintf("PID ne %d", os.Getpid())).Run()
+	// Qolgan yordamchi jarayonlari (faqat Program Files'dagi nusxa; o'zimiz va o'chirishni boshlagan buyruq emas)
+	winplat.KillOtherInstances(winplat.ExePath())
 	plat := winplat.New(winplat.DataDir())
 	plat.RestoreAll()
 	_ = registry.DeleteKey(registry.LOCAL_MACHINE, uninstallKey)
 	_ = os.Remove(shortcutPath())
 	_ = os.RemoveAll(winplat.DataDir())
 	// Ishlayotgan exe ni o'chirish uchun kechiktirilgan buyruq
-	cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"), "/C", "ping -n 4 127.0.0.1 >nul & rmdir /S /Q \""+winplat.ProgramDir()+"\"")
+	dir := winplat.ProgramDir()
+	script := "for /L %i in (1,1,15) do (ping -n 2 127.0.0.1 >nul & rmdir /S /Q \"" + dir + "\" 2>nul & if not exist \"" + dir + "\" exit /b 0)"
+	cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"), "/C", script)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x00000008 | 0x08000000}
 	_ = cmd.Start()
+	return nil
+}
+
+// resetPIN — PIN unutilganda yoki bola panelni bloklab qo'yganda: faqat administrator.
+func resetPIN() error {
+	banner()
+	if !isAdmin() {
+		fmt.Println("Administrator ruxsati so'ralmoqda...")
+		interactive = false
+		return elevate([]string{"reset-pin"})
+	}
+	if !serviceInstalled() {
+		return errors.New("Qalqon o'rnatilmagan")
+	}
+	var pin string
+	for {
+		pin = readSecret("Yangi ota-ona PIN kodi: ")
+		if err := auth.ValidatePIN(pin); err != nil {
+			fmt.Println("  ✗", err)
+			continue
+		}
+		if readSecret("Takrorlang: ") != pin {
+			fmt.Println("  ✗ mos emas")
+			continue
+		}
+		break
+	}
+	h, err := auth.NewHash(pin)
+	if err != nil {
+		return err
+	}
+	b, _ := json.Marshal(h)
+	p := filepath.Join(winplat.DataDir(), agent.PINResetFile)
+	if err := os.WriteFile(p+".tmp", b, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(p+".tmp", p); err != nil {
+		return err
+	}
+	for i := 0; i < 40; i++ {
+		time.Sleep(500 * time.Millisecond)
+		if _, err := os.Stat(p); os.IsNotExist(err) {
+			fmt.Println("✓ PIN yangilandi, bloklash olib tashlandi.")
+			return nil
+		}
+	}
+	fmt.Println("PIN fayli yozildi; xizmat uni 15 soniya ichida qo'llaydi.")
 	return nil
 }
 

@@ -61,6 +61,8 @@ type Apps struct {
 type Protection struct {
 	BlockDNSBypass  bool `json:"blockDnsBypass"`
 	BrowserPolicies bool `json:"browserPolicies"`
+	// BlockUnmanagedBrowsers — siyosatni qo'llab-quvvatlamaydigan brauzerlar (Opera, Vivaldi, Tor) va VPN ilovalarini yopish
+	BlockUnmanagedBrowsers bool `json:"blockUnmanagedBrowsers"`
 	SafeBoot        bool `json:"safeBoot"`
 }
 
@@ -101,8 +103,9 @@ func Default() Config {
 		Apps: Apps{BlockGames: false, Rules: []AppRule{}},
 		Protection: Protection{
 			BlockDNSBypass:  true,
-			BrowserPolicies: true,
-			SafeBoot:        true,
+			BrowserPolicies:        true,
+			BlockUnmanagedBrowsers: true,
+			SafeBoot:               true,
 		},
 	}
 }
@@ -263,5 +266,23 @@ func isProtectedProcess(m string) bool {
 	return false
 }
 
-// IsProtectedProcess — eksport (jarayon monitori uchun qo'shimcha himoya).
-func IsProtectedProcess(exe string) bool { return protected[strings.ToLower(exe)] }
+// TrustedDirs — himoyalangan nomli jarayon faqat shu papkalardan ishga tushgan bo'lsa himoyalanadi
+// (aks holda bola o'yinni "svchost.exe" deb qayta nomlab himoyani chetlab o'tishi mumkin).
+var TrustedDirs = []string{`c:\windows\`, `c:\program files\qalqon\`}
+
+// IsProtectedProcess — nomi tizim jarayoni VA yo'li ishonchli papkada (yo'l noma'lum bo'lsa — himoyalangan).
+func IsProtectedProcess(exe, path string) bool {
+	if !protected[strings.ToLower(exe)] {
+		return false
+	}
+	if path == "" {
+		return true
+	}
+	p := strings.ToLower(path)
+	for _, d := range TrustedDirs {
+		if strings.HasPrefix(p, d) {
+			return true
+		}
+	}
+	return false
+}

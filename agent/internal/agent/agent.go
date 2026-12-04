@@ -2,8 +2,11 @@
 package agent
 
 import (
+	"encoding/json"
 	"errors"
 	"log"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +56,8 @@ type Agent struct {
 	warnings      []string
 	lastBeat      time.Time
 	lastIdle      int
+	lastWsLocked  bool
+	badOverlay    int
 	activeSec     int
 	appSec        map[string]int
 	notices       []Notice
@@ -70,8 +75,17 @@ func New(st *store.Store, plat Platform) *Agent {
 	up := dnsserver.NewDoH(c.Web.Upstream)
 	a := &Agent{
 		Store: st, Up: up, Plat: plat, Sessions: auth.NewSessions(),
-		Now: time.Now, Logf: log.Printf, appSec: map[string]int{}, stop: make(chan struct{}),
+		Logf: log.Printf, appSec: map[string]int{}, stop: make(chan struct{}),
 	}
+	// Vaqt o'rnatishdagi qat'iy mintaqada hisoblanadi (bola mintaqani o'zgartirib limitni aylanib o'ta olmaydi).
+	s0 := st.State()
+	if !s0.TZSet {
+		_, off := time.Now().Zone()
+		_ = st.UpdateNow(func(s *store.State) { s.TZOffset, s.TZSet = off, true })
+		s0.TZOffset = off
+	}
+	zone := time.FixedZone("Qalqon", s0.TZOffset)
+	a.Now = func() time.Time { return time.Now().In(zone) }
 	a.DNS = dnsserver.New(filter.New(c), up)
 	a.DNS.OnBlock = a.onDNSBlock
 	return a
@@ -190,6 +204,7 @@ func (a *Agent) Stop() {
 // tickUsage — har 15 soniyada: faol sessiya bo'lsa va bola kompyuterdan foydalanayotgan bo'lsa vaqt hisoblanadi.
 func (a *Agent) tickUsage() {
 	const step = 15
+	a.checkPINReset()
 	st := a.Status()
 	sess, ok := a.Plat.ActiveSession()
 	if !ok {
@@ -199,7 +214,9 @@ func (a *Agent) tickUsage() {
 	a.mu.Lock()
 	beatFresh := now.Sub(a.lastBeat) < 45*time.Second
 	idle := a.lastIdle
-	count := !st.Locked && (!beatFresh || idle < 300)
+	// Vaqt hisoblanmaydi faqat: ekran qulflangan (Win+L) yoki 20 daqiqadan beri hech qanday harakat yo'q.
+	// (Kino ko'rish ham ekran vaqti hisoblanadi.)
+	count := !st.Locked && (!beatFresh || (!a.lastWsLocked && idle < 1200))
 	if count {
 		a.activeSec += step
 	}
@@ -209,20 +226,54 @@ func (a *Agent) tickUsage() {
 	a.mu.Unlock()
 	if add > 0 {
 		a.Store.Update(func(s *store.State) { s.Usage.Minutes += add })
+		_ = a.Store.Flush() // xizmat to'xtatilsa ham hisob yo'qolmaydi
 	}
 	a.Plat.EnsureHelper(sess.ID)
 	// Yordamchi (qulf oynasi) ishlamayotgan bo'lsa va vaqt tugagan bo'lsa — sessiyani uzamiz.
-	if st.Locked && !beatFresh && now.Sub(lastDisc) > 60*time.Second && now.Sub(a.startedAt()) > 60*time.Second {
+	a.mu.Lock()
+	badOverlay := a.badOverlay >= 2
+	a.mu.Unlock()
+	if st.Locked && (!beatFresh || badOverlay) && now.Sub(lastDisc) > 60*time.Second && now.Sub(a.startedAt()) > 60*time.Second {
 		a.mu.Lock()
 		a.lastDisc = now
 		a.mu.Unlock()
 		if err := a.Plat.Disconnect(sess.ID); err == nil {
-			a.Store.AddEvent(now, "tamper", "Qulf oynasi javob bermadi — sessiya yopildi", "")
+			why := "Qulf oynasi javob bermadi — sessiya yopildi"
+			if badOverlay {
+				why = "Qulf oynasi yashirilgan/surilgan — sessiya yopildi"
+			}
+			a.Store.AddEvent(now, "tamper", why, "")
 		}
 	}
 }
 
 var started = time.Now()
+
+func (a *Agent) lastStatusLocked() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.lastStatus.Locked
+}
+
+// PINResetFile — administrator "qalqon.exe reset-pin" bilan yozadi (papka faqat SYSTEM/Administratorlar uchun).
+const PINResetFile = "pin-reset.json"
+
+func (a *Agent) checkPINReset() {
+	p := filepath.Join(a.Store.Dir(), PINResetFile)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	_ = os.Remove(p)
+	var h auth.Hash
+	if json.Unmarshal(b, &h) != nil || !h.IsSet() {
+		return
+	}
+	if err := a.Store.UpdateNow(func(s *store.State) { s.PIN = h; s.Guard.Success() }); err == nil {
+		a.Sessions.RevokeAll()
+		a.Store.AddEvent(a.Now(), "system", "PIN administrator tomonidan tiklandi", "")
+	}
+}
 
 func (a *Agent) startedAt() time.Time { return started }
 
@@ -286,6 +337,9 @@ type HelperReq struct {
 	LastSeq uint64 `json:"lastSeq"`
 	Minutes int    `json:"minutes"`
 	Reason  string `json:"reason"`
+	// WsLocked — Windows ekrani qulflangan (Win+L); OverlayOK — qulf oynasi to'liq ekranda ko'rinib turibdi
+	WsLocked  bool `json:"wsLocked"`
+	OverlayOK bool `json:"overlayOk"`
 }
 
 type HelperResp struct {
@@ -303,12 +357,23 @@ func (a *Agent) HandleHelper(r HelperReq, trusted bool) HelperResp {
 	switch r.Type {
 	case "heartbeat":
 		if trusted {
+			locked := a.lastStatusLocked()
 			a.mu.Lock()
 			a.lastBeat = now
 			a.lastIdle = max(0, min(r.Idle, 86400))
+			a.lastWsLocked = r.WsLocked
+			if locked && !r.OverlayOK && !r.WsLocked {
+				a.badOverlay++
+			} else {
+				a.badOverlay = 0
+			}
 			a.mu.Unlock()
 		}
 	case "request":
+		if !trusted {
+			resp.Error = "ruxsat yo'q"
+			break
+		}
 		m := r.Minutes
 		if m != 15 && m != 30 && m != 60 {
 			resp.Error = "noto'g'ri muddat"

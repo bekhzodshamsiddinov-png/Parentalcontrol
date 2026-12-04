@@ -44,15 +44,30 @@ func (p *Platform) ServePipe(a *agent.Agent) {
 			windows.CloseHandle(h)
 			continue
 		}
-		go p.handlePipe(h, a)
+		// Mijoz PID darhol tekshiriladi: faqat xizmat o'zi ishga tushirgan yordamchi bilan gaplashamiz.
+		// Begona ulanishlar o'qilmasdan yopiladi (bloklovchi ReadFile bilan iplarni to'ldirib xizmatni qulatib bo'lmaydi).
+		var pid uint32
+		_ = windows.GetNamedPipeClientProcessId(h, &pid)
+		if pid == 0 || pid != p.HelperPID() {
+			_ = windows.DisconnectNamedPipe(h)
+			windows.CloseHandle(h)
+			continue
+		}
+		select {
+		case pipeSem <- struct{}{}:
+			go func() { defer func() { <-pipeSem }(); p.handlePipe(h, a) }()
+		default:
+			_ = windows.DisconnectNamedPipe(h)
+			windows.CloseHandle(h)
+		}
 	}
 }
+
+var pipeSem = make(chan struct{}, 4)
 
 func (p *Platform) handlePipe(h windows.Handle, a *agent.Agent) {
 	defer windows.CloseHandle(h)
 	defer windows.DisconnectNamedPipe(h)
-	var pid uint32
-	_ = windows.GetNamedPipeClientProcessId(h, &pid)
 	buf := make([]byte, 8192)
 	var n uint32
 	if err := windows.ReadFile(h, buf, &n, nil); err != nil || n == 0 {
@@ -62,8 +77,7 @@ func (p *Platform) handlePipe(h windows.Handle, a *agent.Agent) {
 	if json.Unmarshal(buf[:n], &req) != nil {
 		return
 	}
-	trusted := pid != 0 && pid == p.HelperPID()
-	resp := a.HandleHelper(req, trusted)
+	resp := a.HandleHelper(req, true)
 	out, _ := json.Marshal(resp)
 	var w uint32
 	_ = windows.WriteFile(h, out, &w, nil)

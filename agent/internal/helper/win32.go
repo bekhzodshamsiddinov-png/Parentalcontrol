@@ -35,6 +35,10 @@ var (
 	pGetClientRect     = user32.NewProc("GetClientRect")
 	pPostMessage       = user32.NewProc("PostMessageW")
 	pIsWindowVisible   = user32.NewProc("IsWindowVisible")
+	pIsIconic          = user32.NewProc("IsIconic")
+	pGetWindowRect     = user32.NewProc("GetWindowRect")
+	pOpenInputDesktop  = user32.NewProc("OpenInputDesktop")
+	pCloseDesktop      = user32.NewProc("CloseDesktop")
 	pRoundRect         = gdi32.NewProc("RoundRect")
 	pCreateSolidBrush  = gdi32.NewProc("CreateSolidBrush")
 	pCreateFont        = gdi32.NewProc("CreateFontW")
@@ -64,6 +68,7 @@ const (
 	swHide         = 0
 	swShowNA       = 8
 	swShow         = 5
+	swRestore      = 9
 	hwndTopmost    = ^uintptr(0) // -1
 	swpNoActivate  = 0x0010
 	swpShowWindow  = 0x0040

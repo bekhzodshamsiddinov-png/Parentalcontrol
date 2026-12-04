@@ -130,6 +130,32 @@ var gamePaths = []string{
 	`\memu\`, `\nox\bin\`,
 }
 
+// Ota-ona siyosatlarini qo'llab-quvvatlamaydigan brauzerlar va administrator huquqisiz ishlaydigan VPN/proksi ilovalari.
+var bypassExes = map[string]bool{
+	"opera.exe": true, "opera_gx.exe": true, "launcher.exe": false, "vivaldi.exe": true, "tor.exe": true,
+	"psiphon3.exe": true, "psiphon.exe": true, "psiphon-tunnel-core.exe": true, "lantern.exe": true, "ultrasurf.exe": true,
+	"u.exe": false, "hola.exe": true, "browsec.exe": true, "outline-client.exe": false, "dnscrypt-proxy.exe": true,
+	"cloudflare warp.exe": true, "warp-svc.exe": false, "proxifier.exe": true, "v2rayn.exe": true, "v2ray.exe": true,
+	"xray.exe": true, "nekoray.exe": true, "nekobox.exe": true, "clash.exe": true, "clash-verge.exe": true,
+	"clash for windows.exe": true, "hiddify.exe": true, "sing-box.exe": true, "shadowsocks.exe": true, "ss-local.exe": true,
+	"trojan.exe": true, "goodbyedpi.exe": true, "zapret.exe": true, "winws.exe": true, "byedpi.exe": true, "spoofdpi.exe": true,
+}
+
+var bypassPaths = []string{`\tor browser\`, `\programs\opera`, `\psiphon`, `\v2rayn`, `\nekoray`, `\hiddify`, `\goodbyedpi`, `\zapret`}
+
+// IsBypassTool — filtrni chetlab o'tish vositasi.
+func IsBypassTool(p Proc) bool {
+	if bypassExes[p.Name] {
+		return true
+	}
+	for _, f := range bypassPaths {
+		if p.Path != "" && strings.Contains(p.Path, f) {
+			return true
+		}
+	}
+	return false
+}
+
 // IsBuiltinGame — o'rnatilgan o'yinlar ro'yxatiga mos keladimi.
 func IsBuiltinGame(p Proc) bool {
 	if gameExes[p.Name] {
@@ -145,9 +171,6 @@ func IsBuiltinGame(p Proc) bool {
 
 // MatchRule — jarayonga mos ota-ona qoidasi (nil bo'lishi mumkin).
 func MatchRule(c config.Config, p Proc) *config.AppRule {
-	if config.IsProtectedProcess(p.Name) {
-		return nil
-	}
 	for i := range c.Apps.Rules {
 		r := &c.Apps.Rules[i]
 		m := r.Match
@@ -173,8 +196,11 @@ type Verdict struct {
 
 // JudgeProcess — qulflangan holat, qoidalar va kunlik ilova limitlarini hisobga oladi.
 func JudgeProcess(c config.Config, u store.DayUsage, locked bool, p Proc) Verdict {
-	if p.Session == 0 || config.IsProtectedProcess(p.Name) {
+	if p.Session == 0 || config.IsProtectedProcess(p.Name, p.Path) {
 		return Verdict{}
+	}
+	if c.Protection.BlockUnmanagedBrowsers && IsBypassTool(p) {
+		return Verdict{Kill: true, Reason: p.Name + ": filtrni chetlab o'tadigan brauzer/VPN bloklangan"}
 	}
 	r := MatchRule(c, p)
 	game := IsBuiltinGame(p)
