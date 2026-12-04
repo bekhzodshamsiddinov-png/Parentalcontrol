@@ -1,0 +1,72 @@
+name: Windows agent
+
+on:
+  push:
+    branches: [main]
+    paths: ['agent/**', '.github/workflows/windows-agent.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: agent } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: agent/go.mod, cache-dependency-path: agent/go.sum }
+      - run: go vet ./... && GOOS=windows go vet ./...
+      - run: go test -race -count=1 ./...
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+        continue-on-error: true
+
+  windows:
+    needs: unit
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { working-directory: agent, shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: agent/go.mod, cache-dependency-path: agent/go.sum }
+      - name: Unit tests (Windows)
+        run: go test -count=1 ./...
+      - name: Build
+        run: |
+          $env:CGO_ENABLED = "0"
+          go build -trimpath -ldflags "-s -w" -o qalqon.exe ./cmd/qalqon
+          Copy-Item qalqon.exe Qalqon-Setup.exe
+          (Get-Item qalqon.exe).Length
+      - name: Live DoH test
+        run: |
+          $env:QALQON_LIVE = "1"
+          go test -count=1 -run TestLiveDoH -v ./internal/dnsserver
+      - name: Overlay screenshot
+        continue-on-error: true
+        run: ./tests/screenshot.ps1 -Exe .\qalqon.exe -Out overlay.png
+      - name: Integration test (install → filter → block → uninstall)
+        run: ./tests/integration.ps1 -Exe .\qalqon.exe
+      - name: Service log on failure
+        if: failure()
+        run: Get-Content "$env:ProgramData\Qalqon\qalqon.log" -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qalqon-windows
+          path: |
+            agent/Qalqon-Setup.exe
+            agent/overlay.png
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "agent-latest"
+          gh release view $tag -R $env:GITHUB_REPOSITORY 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag -R $env:GITHUB_REPOSITORY --title "Qalqon Windows (beta)" --notes "Avtomatik yig'ilgan va Windows'da integratsion testdan o'tgan versiya." --prerelease
+          }
+          gh release upload $tag Qalqon-Setup.exe -R $env:GITHUB_REPOSITORY --clobber

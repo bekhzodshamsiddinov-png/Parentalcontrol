@@ -1,0 +1,447 @@
+// Package agent — barcha qismlarni bog'laydigan asosiy xizmat mantig'i (platformadan mustaqil).
+package agent
+
+import (
+	"errors"
+	"log"
+	"strings"
+	"sync"
+	"time"
+
+	"qalqon/internal/auth"
+	"qalqon/internal/config"
+	"qalqon/internal/dnsserver"
+	"qalqon/internal/filter"
+	"qalqon/internal/policy"
+	"qalqon/internal/store"
+)
+
+// Session — faol foydalanuvchi sessiyasi.
+type Session struct {
+	ID      uint32
+	User    string
+	IsAdmin bool // bola hisobi administrator bo'lsa — ogohlantirish
+}
+
+// Platform — OSga bog'liq amallar (Windows yoki test uchun soxta).
+type Platform interface {
+	Enforce(c config.Config) []string // ogohlantirishlar ro'yxatini qaytaradi
+	Processes() ([]policy.Proc, error)
+	Kill(pid uint32) error
+	ActiveSession() (Session, bool)
+	EnsureHelper(sessionID uint32)
+	Disconnect(sessionID uint32) error
+	FlushDNS()
+}
+
+type Notice struct {
+	Seq  uint64 `json:"seq"`
+	Text string `json:"text"`
+	Kind string `json:"kind"`
+}
+
+type Agent struct {
+	Store    *store.Store
+	DNS      *dnsserver.Server
+	Up       *dnsserver.DoH
+	Plat     Platform
+	Sessions *auth.Sessions
+	Now      func() time.Time
+	Logf     func(string, ...any)
+
+	mu            sync.Mutex
+	warnings      []string
+	lastBeat      time.Time
+	lastIdle      int
+	activeSec     int
+	appSec        map[string]int
+	notices       []Notice
+	seq           uint64
+	lastDisc      time.Time
+	lastStatus    policy.Status
+	loginMu       sync.Mutex
+	stop          chan struct{}
+	wg            sync.WaitGroup
+	UninstallFunc func() error
+}
+
+func New(st *store.Store, plat Platform) *Agent {
+	c := st.Config()
+	up := dnsserver.NewDoH(c.Web.Upstream)
+	a := &Agent{
+		Store: st, Up: up, Plat: plat, Sessions: auth.NewSessions(),
+		Now: time.Now, Logf: log.Printf, appSec: map[string]int{}, stop: make(chan struct{}),
+	}
+	a.DNS = dnsserver.New(filter.New(c), up)
+	a.DNS.OnBlock = a.onDNSBlock
+	return a
+}
+
+func (a *Agent) onDNSBlock(domain, cat string) {
+	if a.Store.AddEvent(a.Now(), "web", domain, cat) {
+		a.notify("Sayt bloklandi: "+domain, "web")
+	}
+}
+
+func (a *Agent) notify(text, kind string) {
+	a.mu.Lock()
+	a.seq++
+	a.notices = append(a.notices, Notice{Seq: a.seq, Text: text, Kind: kind})
+	if len(a.notices) > 20 {
+		a.notices = a.notices[len(a.notices)-20:]
+	}
+	a.mu.Unlock()
+}
+
+func today(t time.Time) string { return t.Format("2006-01-02") }
+
+// Status — joriy holat (kun almashinuvini ham hisobga oladi).
+func (a *Agent) Status() policy.Status {
+	now := a.Now()
+	a.Store.Update(func(s *store.State) { store.RollDay(s, today(now)) })
+	st := policy.Evaluate(a.Store.Config(), a.Store.State().Usage, now)
+	a.mu.Lock()
+	a.lastStatus = st
+	a.mu.Unlock()
+	return st
+}
+
+// ApplyConfig — yangi siyosatni saqlaydi va darhol qo'llaydi.
+func (a *Agent) ApplyConfig(c config.Config) error {
+	if err := a.Store.SetConfig(c); err != nil {
+		return err
+	}
+	c = a.Store.Config()
+	a.DNS.SetMatcher(filter.New(c))
+	a.Up.SetPrimary(c.Web.Upstream)
+	if a.Plat != nil {
+		a.Plat.FlushDNS()
+		go a.enforce()
+	}
+	return nil
+}
+
+func (a *Agent) enforce() {
+	if a.Plat == nil {
+		return
+	}
+	w := a.Plat.Enforce(a.Store.Config())
+	if s, ok := a.Plat.ActiveSession(); ok && s.IsAdmin {
+		w = append(w, "Faol foydalanuvchi ("+s.User+") administrator huquqiga ega — bola himoyani o'chira oladi. Bola uchun oddiy (standart) hisob yarating.")
+	}
+	a.mu.Lock()
+	a.warnings = w
+	a.mu.Unlock()
+}
+
+func (a *Agent) Warnings() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]string(nil), a.warnings...)
+}
+
+// Start — fon tsikllari.
+func (a *Agent) Start() {
+	a.enforce()
+	a.loop(2*time.Second, a.tickProcesses)
+	a.loop(15*time.Second, a.tickUsage)
+	a.loop(30*time.Second, a.enforce)
+	a.loop(60*time.Second, func() {
+		if err := a.Store.Flush(); err != nil {
+			a.Logf("flush: %v", err)
+		}
+	})
+}
+
+func (a *Agent) loop(d time.Duration, f func()) {
+	a.wg.Add(1)
+	go func() {
+		defer a.wg.Done()
+		t := time.NewTicker(d)
+		defer t.Stop()
+		for {
+			select {
+			case <-a.stop:
+				return
+			case <-t.C:
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							a.Logf("panic: %v", r)
+						}
+					}()
+					f()
+				}()
+			}
+		}
+	}()
+}
+
+func (a *Agent) Stop() {
+	select {
+	case <-a.stop:
+	default:
+		close(a.stop)
+	}
+	a.wg.Wait()
+	_ = a.Store.Flush()
+}
+
+// tickUsage — har 15 soniyada: faol sessiya bo'lsa va bola kompyuterdan foydalanayotgan bo'lsa vaqt hisoblanadi.
+func (a *Agent) tickUsage() {
+	const step = 15
+	st := a.Status()
+	sess, ok := a.Plat.ActiveSession()
+	if !ok {
+		return
+	}
+	now := a.Now()
+	a.mu.Lock()
+	beatFresh := now.Sub(a.lastBeat) < 45*time.Second
+	idle := a.lastIdle
+	count := !st.Locked && (!beatFresh || idle < 300)
+	if count {
+		a.activeSec += step
+	}
+	add := a.activeSec / 60
+	a.activeSec %= 60
+	lastDisc := a.lastDisc
+	a.mu.Unlock()
+	if add > 0 {
+		a.Store.Update(func(s *store.State) { s.Usage.Minutes += add })
+	}
+	a.Plat.EnsureHelper(sess.ID)
+	// Yordamchi (qulf oynasi) ishlamayotgan bo'lsa va vaqt tugagan bo'lsa — sessiyani uzamiz.
+	if st.Locked && !beatFresh && now.Sub(lastDisc) > 60*time.Second && now.Sub(a.startedAt()) > 60*time.Second {
+		a.mu.Lock()
+		a.lastDisc = now
+		a.mu.Unlock()
+		if err := a.Plat.Disconnect(sess.ID); err == nil {
+			a.Store.AddEvent(now, "tamper", "Qulf oynasi javob bermadi — sessiya yopildi", "")
+		}
+	}
+}
+
+var started = time.Now()
+
+func (a *Agent) startedAt() time.Time { return started }
+
+// tickProcesses — har 2 soniyada jarayonlarni tekshiradi.
+func (a *Agent) tickProcesses() {
+	procs, err := a.Plat.Processes()
+	if err != nil {
+		return
+	}
+	cfg := a.Store.Config()
+	st := a.Store.State()
+	a.mu.Lock()
+	locked := a.lastStatus.Locked
+	a.mu.Unlock()
+	counted := map[string]bool{}
+	now := a.Now()
+	for _, p := range procs {
+		v := policy.JudgeProcess(cfg, st.Usage, locked, p)
+		if v.Kill {
+			if err := a.Plat.Kill(p.PID); err == nil {
+				if a.Store.AddEvent(now, "app", p.Name, "") {
+					a.notify(v.Reason, "app")
+				}
+			}
+			continue
+		}
+		if v.Count != "" {
+			counted[v.Count] = true
+		}
+	}
+	if len(counted) == 0 {
+		return
+	}
+	a.mu.Lock()
+	var inc []string
+	for k := range counted {
+		a.appSec[k] += 2
+		if a.appSec[k] >= 60 {
+			a.appSec[k] -= 60
+			inc = append(inc, k)
+		}
+	}
+	a.mu.Unlock()
+	if len(inc) > 0 {
+		a.Store.Update(func(s *store.State) {
+			if s.Usage.Apps == nil {
+				s.Usage.Apps = map[string]int{}
+			}
+			for _, k := range inc {
+				s.Usage.Apps[k]++
+			}
+		})
+	}
+}
+
+// ---- Yordamchi (bola sessiyasidagi qulf oynasi) bilan aloqa ----
+
+type HelperReq struct {
+	Type    string `json:"type"` // heartbeat | request
+	Idle    int    `json:"idle"`
+	LastSeq uint64 `json:"lastSeq"`
+	Minutes int    `json:"minutes"`
+	Reason  string `json:"reason"`
+}
+
+type HelperResp struct {
+	Status  policy.Status `json:"status"`
+	Child   string        `json:"child"`
+	Notices []Notice      `json:"notices"`
+	Pending int           `json:"pending"`
+	Error   string        `json:"error,omitempty"`
+}
+
+// HandleHelper — trusted=true faqat xizmat o'zi ishga tushirgan yordamchi jarayondan kelganda.
+func (a *Agent) HandleHelper(r HelperReq, trusted bool) HelperResp {
+	now := a.Now()
+	var resp HelperResp
+	switch r.Type {
+	case "heartbeat":
+		if trusted {
+			a.mu.Lock()
+			a.lastBeat = now
+			a.lastIdle = max(0, min(r.Idle, 86400))
+			a.mu.Unlock()
+		}
+	case "request":
+		m := r.Minutes
+		if m != 15 && m != 30 && m != 60 {
+			resp.Error = "noto'g'ri muddat"
+			break
+		}
+		reason := strings.TrimSpace(r.Reason)
+		if len([]rune(reason)) > 140 {
+			reason = string([]rune(reason)[:140])
+		}
+		var err error
+		a.Store.Update(func(s *store.State) {
+			store.RollDay(s, today(now))
+			_, err = store.AddRequest(s, now, m, reason)
+		})
+		if err != nil {
+			resp.Error = err.Error()
+		} else {
+			a.Store.AddEvent(now, "request", reason, "")
+			_ = a.Store.Flush()
+		}
+	default:
+		resp.Error = "noma'lum so'rov"
+	}
+	resp.Status = a.Status()
+	resp.Child = a.Store.Config().ChildName
+	a.mu.Lock()
+	for _, n := range a.notices {
+		if n.Seq > r.LastSeq {
+			resp.Notices = append(resp.Notices, n)
+		}
+	}
+	a.mu.Unlock()
+	for _, q := range a.Store.State().Requests {
+		if q.Status == "pending" {
+			resp.Pending++
+		}
+	}
+	return resp
+}
+
+// ---- Ota-ona amallari ----
+
+var ErrLocked = errors.New("juda ko'p noto'g'ri urinish")
+
+// Login — PIN tekshiruvi (ketma-ket, diskda saqlanadigan hisob bilan).
+func (a *Agent) Login(pin string) (token string, retry time.Duration, err error) {
+	if retry, err = a.VerifyPIN(pin); err != nil {
+		return "", retry, err
+	}
+	token, err = a.Sessions.Create(a.Now())
+	return token, 0, err
+}
+
+// VerifyPIN — PINni tekshiradi (urinishlar hisobi bilan), sessiya yaratmaydi.
+func (a *Agent) VerifyPIN(pin string) (time.Duration, error) {
+	a.loginMu.Lock()
+	defer a.loginMu.Unlock()
+	now := a.Now()
+	st := a.Store.State()
+	if l, d := st.Guard.Locked(now); l {
+		return d, ErrLocked
+	}
+	if !st.PIN.IsSet() {
+		return 0, errors.New("PIN o'rnatilmagan — dasturni qayta o'rnating")
+	}
+	if !st.PIN.Verify(pin) {
+		_ = a.Store.UpdateNow(func(s *store.State) { s.Guard.Fail(now) })
+		a.Store.AddEvent(now, "auth", "Noto'g'ri PIN kiritildi", "")
+		st = a.Store.State()
+		_, d := st.Guard.Locked(now)
+		return d, errors.New("PIN noto'g'ri")
+	}
+	_ = a.Store.UpdateNow(func(s *store.State) { s.Guard.Success() })
+	return 0, nil
+}
+
+func (a *Agent) SetPIN(pin string) error {
+	h, err := auth.NewHash(pin)
+	if err != nil {
+		return err
+	}
+	if err := a.Store.UpdateNow(func(s *store.State) { s.PIN = h; s.Guard.Success() }); err != nil {
+		return err
+	}
+	a.Sessions.RevokeAll()
+	return nil
+}
+
+func (a *Agent) AddBonus(m int) error {
+	if m < -240 || m > 240 || m == 0 {
+		return errors.New("bonus noto'g'ri")
+	}
+	now := a.Now()
+	return a.Store.UpdateNow(func(s *store.State) {
+		store.RollDay(s, today(now))
+		s.Usage.Bonus = max(-1440, m+s.Usage.Bonus)
+	})
+}
+
+func (a *Agent) AnswerRequest(id string, approve bool) error {
+	now := a.Now()
+	var found bool
+	err := a.Store.UpdateNow(func(s *store.State) {
+		store.RollDay(s, today(now))
+		for i := range s.Requests {
+			r := &s.Requests[i]
+			if r.ID == id && r.Status == "pending" {
+				found = true
+				if approve {
+					r.Status = "approved"
+					s.Usage.Bonus += r.Minutes
+				} else {
+					r.Status = "denied"
+				}
+			}
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if !found {
+		return errors.New("so'rov topilmadi")
+	}
+	if approve {
+		a.notify("Ota-onangiz qo'shimcha vaqt berdi!", "request")
+	} else {
+		a.notify("So'rovingiz rad etildi", "request")
+	}
+	return nil
+}
+
+func (a *Agent) SetPaused(p bool) error {
+	c := a.Store.Config()
+	c.Paused = p
+	return a.ApplyConfig(c)
+}
