@@ -250,8 +250,16 @@ func BaseDomain(d string) string {
 // RollDay — yangi kun boshlanganda kunlik hisobni arxivlaydi.
 func RollDay(st *State, today string) {
 	// Faqat oldinga: sana orqaga ketsa (soat/mintaqa o'zgartirilgan) hisob nolga tushmaydi.
-	if st.Usage.Date == today || (st.Usage.Date != "" && today < st.Usage.Date) {
+	if st.Usage.Date == today {
 		return
+	}
+	if st.Usage.Date != "" && today < st.Usage.Date {
+		// orqaga 1 kungacha (mintaqa o'zgartirish) — e'tiborsiz; undan katta bo'lsa soat bir marta xato ketgan — tiklaymiz
+		t1, e1 := time.Parse("2006-01-02", today)
+		t2, e2 := time.Parse("2006-01-02", st.Usage.Date)
+		if e1 != nil || e2 != nil || t2.Sub(t1) <= 48*time.Hour {
+			return
+		}
 	}
 	if st.Usage.Date != "" {
 		st.History = append(st.History, st.Usage)

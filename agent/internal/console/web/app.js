@@ -303,6 +303,7 @@
           prot('blockUnmanagedBrowsers', 'Nazoratsiz brauzer va VPN ilovalarini yopish', 'Opera, Vivaldi, Tor, Psiphon, v2rayN, GoodbyeDPI kabi filtrni chetlab o\'tadigan dasturlar ochilishi bilan yopiladi'),
           prot('blockDnsBypass', 'Boshqa DNS serverlarni bloklash', 'Brauzer yoki ilova o\'z DNS serveridan foydalana olmaydi (53/853 portlar yopiladi)'),
           prot('browserPolicies', 'Brauzer siyosatlari', 'Inkognito rejimi, “Secure DNS” va mehmon rejimi o\'chiriladi (Chrome, Edge, Yandex, Firefox)'),
+          prot('enforceAdmins', 'Administrator hisoblariga ham qo\'llash', 'Odatda ota-onaning administrator hisobida vaqt limiti va ilova bloklash ishlamaydi. Bola administrator hisobidan foydalansa, yoqing.'),
           prot('safeBoot', 'Xavfsiz rejimda ham ishlash', 'Kompyuter Safe Mode\'da yuklansa ham himoya ishlaydi')),
         h('div', { class: 'card' }, h('h3', null, 'PIN kodni almashtirish'), h('div', { class: 'addrow' }, oldP, newP, newP2,
           h('button', { class: 'btn', onclick: async () => {

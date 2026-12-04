@@ -100,7 +100,15 @@ func (p *Platform) restorePolicies() {
 	if len(p.bk.Reg) == 0 {
 		return
 	}
+	// Faqat biz o'zimiz o'zgartiradigan qiymatlar tiklanadi (zaxira fayli soxtalashtirilgan bo'lsa ham boshqa kalitlarga yozilmaydi).
+	known := map[string]bool{}
+	for _, r := range desiredPolicies(config.Default()) {
+		known[r.key+"|"+r.name] = true
+	}
 	for id, b := range p.bk.Reg {
+		if !known[id] {
+			continue
+		}
 		i := strings.LastIndex(id, "|")
 		if i < 0 {
 			continue

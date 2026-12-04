@@ -5,6 +5,7 @@ package winplat
 import (
 	"errors"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 	"unsafe"
@@ -150,6 +151,8 @@ func hasIPv6(a adapter) bool {
 	return false
 }
 
+var guidRe = regexp.MustCompile(`^\{[0-9A-Fa-f-]{36}\}$`)
+
 func splitNS(v string) []string {
 	f := strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
 	out := f[:0]
@@ -209,6 +212,10 @@ func setList(fam, idx string, list []string) {
 }
 
 func writeNameServer(base, guid, v string) {
+	if !guidRe.MatchString(guid) {
+		return
+	}
+	v = strings.Join(splitNS(v), ",")
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Services\`+base+`\Parameters\Interfaces\`+guid, registry.SET_VALUE)
 	if err != nil {
 		return

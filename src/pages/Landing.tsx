@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, Check, FileText, Monitor, Smartphone, X } from 'lucide-react'
+import { ArrowRight, Check, Download, FileText, Monitor, Smartphone, X } from 'lucide-react'
 import { Logo } from '../components/ui'
 
 const pains = [
@@ -63,6 +63,9 @@ export default function Landing() {
               <Link to="/mobile" className="flex items-center gap-2 rounded-2xl bg-white px-6 py-3.5 font-semibold text-slate-800 ring-1 ring-slate-200 hover:bg-slate-50">
                 <Smartphone size={18} /> Mobil demo
               </Link>
+              <a href="https://github.com/bekhzodshamsiddinov-png/Parentalcontrol/releases/download/agent-latest/Qalqon-Setup.exe" className="flex items-center gap-2 rounded-2xl bg-emerald-600 px-6 py-3.5 font-semibold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-700">
+                <Download size={18} /> Windows uchun yuklab olish (beta)
+              </a>
             </div>
             <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-500">
               {['Windows', 'macOS', 'Android', 'iOS'].map((p) => (

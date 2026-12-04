@@ -119,6 +119,7 @@ $cfg = $st.config
 $cfg.web.block = @('example.org')
 $cfg.apps.rules = @(@{ name = 'Test ilova'; match = 'qtestapp.exe'; limit = 0 })
 $cfg.apps.blockGames = $true
+$cfg.protection.enforceAdmins = $true  # CI administrator sifatida ishlaydi
 $x = Api PUT '/api/config' $cfg $sess
 Ok ($x.code -eq 200) "sozlama saqlandi ($($x.body.Substring(0, [Math]::Min(120, $x.body.Length))))"
 Start-Sleep -Seconds 1

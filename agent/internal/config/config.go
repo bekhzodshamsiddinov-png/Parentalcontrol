@@ -64,6 +64,8 @@ type Protection struct {
 	// BlockUnmanagedBrowsers — siyosatni qo'llab-quvvatlamaydigan brauzerlar (Opera, Vivaldi, Tor) va VPN ilovalarini yopish
 	BlockUnmanagedBrowsers bool `json:"blockUnmanagedBrowsers"`
 	SafeBoot               bool `json:"safeBoot"`
+	// EnforceAdmins — vaqt/ilova cheklovlarini administrator hisoblariga ham qo'llash
+	EnforceAdmins bool `json:"enforceAdmins"`
 }
 
 type Config struct {
@@ -268,7 +270,8 @@ func isProtectedProcess(m string) bool {
 
 // TrustedDirs — himoyalangan nomli jarayon faqat shu papkalardan ishga tushgan bo'lsa himoyalanadi
 // (aks holda bola o'yinni "svchost.exe" deb qayta nomlab himoyani chetlab o'tishi mumkin).
-var TrustedDirs = []string{`c:\windows\`, `c:\program files\qalqon\`}
+// Faqat aniq papkalar (ichki papkalar emas: C:\Windows\Temp, \Tasks kabi bola yoza oladigan joylar chiqarib tashlanadi).
+var TrustedDirs = []string{`c:\windows`, `c:\windows\system32`, `c:\windows\syswow64`, `c:\program files\qalqon`}
 
 // IsProtectedProcess — nomi tizim jarayoni VA yo'li ishonchli papkada (yo'l noma'lum bo'lsa — himoyalangan).
 func IsProtectedProcess(exe, path string) bool {
@@ -279,8 +282,13 @@ func IsProtectedProcess(exe, path string) bool {
 		return true
 	}
 	p := strings.ToLower(path)
+	i := strings.LastIndex(p, `\`)
+	if i < 0 {
+		return false
+	}
+	dir := p[:i]
 	for _, d := range TrustedDirs {
-		if strings.HasPrefix(p, d) {
+		if dir == d {
 			return true
 		}
 	}

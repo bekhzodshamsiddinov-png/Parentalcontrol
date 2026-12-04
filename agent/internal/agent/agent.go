@@ -21,9 +21,10 @@ import (
 
 // Session — faol foydalanuvchi sessiyasi.
 type Session struct {
-	ID      uint32
-	User    string
-	IsAdmin bool // bola hisobi administrator bo'lsa — ogohlantirish
+	ID           uint32
+	User         string
+	IsAdmin      bool // administrator hisobi (odatda ota-ona) — cheklovlar qo'llanmaydi
+	ScreenLocked bool // Windows ekrani qulflangan (Win+L) — xizmat tomonidan aniqlanadi
 }
 
 // Platform — OSga bog'liq amallar (Windows yoki test uchun soxta).
@@ -56,8 +57,8 @@ type Agent struct {
 	warnings      []string
 	lastBeat      time.Time
 	lastIdle      int
-	lastWsLocked  bool
 	badOverlay    int
+	lockedSince   time.Time
 	activeSec     int
 	appSec        map[string]int
 	notices       []Notice
@@ -141,7 +142,7 @@ func (a *Agent) enforce() {
 	}
 	w := a.Plat.Enforce(a.Store.Config())
 	if s, ok := a.Plat.ActiveSession(); ok && s.IsAdmin {
-		w = append(w, "Faol foydalanuvchi ("+s.User+") administrator huquqiga ega — bola himoyani o'chira oladi. Bola uchun oddiy (standart) hisob yarating.")
+		w = append(w, "Hozir administrator hisobi ("+s.User+") faol — unda vaqt limiti va ilova bloklash qo'llanmaydi (saytlar filtri ishlaydi). Bola uchun oddiy (standart) hisob yarating.")
 	}
 	a.mu.Lock()
 	a.warnings = w
@@ -207,43 +208,59 @@ func (a *Agent) tickUsage() {
 	a.checkPINReset()
 	st := a.Status()
 	sess, ok := a.Plat.ActiveSession()
-	if !ok {
+	now := a.Now()
+	cfg := a.Store.Config()
+	if !ok || (sess.IsAdmin && !cfg.Protection.EnforceAdmins) {
+		// hech kim kirmagan yoki ota-ona (administrator) hisobi — cheklovlar qo'llanmaydi
+		a.mu.Lock()
+		a.lockedSince = time.Time{}
+		a.mu.Unlock()
 		return
 	}
-	now := a.Now()
 	a.mu.Lock()
 	beatFresh := now.Sub(a.lastBeat) < 45*time.Second
-	idle := a.lastIdle
-	// Vaqt hisoblanmaydi faqat: ekran qulflangan (Win+L) yoki 20 daqiqadan beri hech qanday harakat yo'q.
-	// (Kino ko'rish ham ekran vaqti hisoblanadi.)
-	count := !st.Locked && (!beatFresh || (!a.lastWsLocked && idle < 1200))
-	if count {
+	badOverlay := a.badOverlay >= 2
+	// Vaqt xizmat tomonidan aniqlangan holat bo'yicha hisoblanadi (yordamchi ma'lumotiga ishonilmaydi):
+	// sessiya faol va Windows ekrani qulflanmagan bo'lsa — ekran vaqti.
+	if !st.Locked && !sess.ScreenLocked {
 		a.activeSec += step
 	}
 	add := a.activeSec / 60
 	a.activeSec %= 60
-	lastDisc := a.lastDisc
+	if !st.Locked {
+		a.lockedSince = time.Time{}
+	} else if a.lockedSince.IsZero() {
+		a.lockedSince = now
+	}
+	lockedSince, lastDisc := a.lockedSince, a.lastDisc
 	a.mu.Unlock()
 	if add > 0 {
 		a.Store.Update(func(s *store.State) { s.Usage.Minutes += add })
 		_ = a.Store.Flush() // xizmat to'xtatilsa ham hisob yo'qolmaydi
 	}
 	a.Plat.EnsureHelper(sess.ID)
-	// Yordamchi (qulf oynasi) ishlamayotgan bo'lsa va vaqt tugagan bo'lsa — sessiyani uzamiz.
+	if !st.Locked || sess.ScreenLocked {
+		return
+	}
+	// Qulfni xizmatning o'zi majburlaydi: qulf oynasi faqat vaqt so'rash imkoniyati uchun.
+	// Qulf boshlangach 2 daqiqa ichida (oyna buzilgan bo'lsa 30 soniya) sessiya yopiladi va
+	// bola qayta kirsa, har daqiqada yana yopiladi.
+	grace := 2 * time.Minute
+	if !beatFresh || badOverlay {
+		grace = 30 * time.Second
+	}
+	if now.Sub(lockedSince) < grace || now.Sub(lastDisc) < 60*time.Second || now.Sub(a.startedAt()) < 60*time.Second {
+		return
+	}
 	a.mu.Lock()
-	badOverlay := a.badOverlay >= 2
+	a.lastDisc = now
 	a.mu.Unlock()
-	if st.Locked && (!beatFresh || badOverlay) && now.Sub(lastDisc) > 60*time.Second && now.Sub(a.startedAt()) > 60*time.Second {
-		a.mu.Lock()
-		a.lastDisc = now
-		a.mu.Unlock()
-		if err := a.Plat.Disconnect(sess.ID); err == nil {
-			why := "Qulf oynasi javob bermadi — sessiya yopildi"
-			if badOverlay {
-				why = "Qulf oynasi yashirilgan/surilgan — sessiya yopildi"
-			}
-			a.Store.AddEvent(now, "tamper", why, "")
+	if err := a.Plat.Disconnect(sess.ID); err == nil {
+		why := "Vaqt tugadi — sessiya yopildi"
+		if badOverlay || !beatFresh {
+			why = "Qulf oynasi ishlamadi yoki yashirildi — sessiya yopildi"
 		}
+		a.Store.AddEvent(now, "tamper", why, "")
 	}
 }
 
@@ -284,6 +301,11 @@ func (a *Agent) tickProcesses() {
 		return
 	}
 	cfg := a.Store.Config()
+	// Ota-onaning administrator sessiyasidagi jarayonlarga tegilmaydi.
+	skipSess := uint32(0xFFFFFFFF)
+	if s, ok := a.Plat.ActiveSession(); ok && s.IsAdmin && !cfg.Protection.EnforceAdmins {
+		skipSess = s.ID
+	}
 	st := a.Store.State()
 	a.mu.Lock()
 	locked := a.lastStatus.Locked
@@ -291,6 +313,9 @@ func (a *Agent) tickProcesses() {
 	counted := map[string]bool{}
 	now := a.Now()
 	for _, p := range procs {
+		if p.Session == skipSess {
+			continue
+		}
 		v := policy.JudgeProcess(cfg, st.Usage, locked, p)
 		if v.Kill {
 			if err := a.Plat.Kill(p.PID); err == nil {
@@ -361,8 +386,7 @@ func (a *Agent) HandleHelper(r HelperReq, trusted bool) HelperResp {
 			a.mu.Lock()
 			a.lastBeat = now
 			a.lastIdle = max(0, min(r.Idle, 86400))
-			a.lastWsLocked = r.WsLocked
-			if locked && !r.OverlayOK && !r.WsLocked {
+			if locked && !r.OverlayOK {
 				a.badOverlay++
 			} else {
 				a.badOverlay = 0

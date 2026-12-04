@@ -173,3 +173,14 @@ func sys32(n string) string {
 	}
 	return filepath.Join(w, "System32", n)
 }
+
+// SecureDataDir — ma'lumotlar papkasi egasini SYSTEM qiladi va faqat SYSTEM/Administratorlarga ruxsat beradi.
+// (Bola papkani o'rnatishdan oldin yaratib, egasi sifatida ruxsatlarni o'zgartira olmasligi uchun —
+// xizmat har ishga tushganda qayta qo'llanadi.)
+func SecureDataDir(dir string) error {
+	ic := sys32("icacls.exe")
+	if err := hidden(ic, dir, "/setowner", "*S-1-5-18", "/T", "/C", "/Q"); err != nil {
+		return err
+	}
+	return hidden(ic, dir, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "/T", "/C", "/Q")
+}

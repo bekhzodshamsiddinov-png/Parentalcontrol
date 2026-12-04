@@ -15,6 +15,8 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 
+	"qalqon/internal/netx"
+
 	"qalqon/internal/filter"
 )
 
@@ -26,13 +28,14 @@ type Server struct {
 	OnBlock func(domain, category string)
 	Logf    func(format string, args ...any)
 
-	mu      sync.Mutex
-	udp     []net.PacketConn
-	tcp     []net.Listener
-	tcpSem  chan struct{}
-	udpSem  chan struct{}
-	closing atomic.Bool
-	served  atomic.Uint64
+	mu         sync.Mutex
+	udp        []net.PacketConn
+	tcp        []net.Listener
+	tcpSem     chan struct{}
+	udpSem     chan struct{}
+	closing    atomic.Bool
+	served     atomic.Uint64
+	lastErrLog atomic.Int64
 }
 
 func New(m *filter.Matcher, up Upstream) *Server {
@@ -54,12 +57,12 @@ func (s *Server) Listen(addrs []string) error {
 	var errs []error
 	ok := 0
 	for _, a := range addrs {
-		pc, err := listenConfig.ListenPacket(context.Background(), "udp", a)
+		pc, err := netx.ListenConfig.ListenPacket(context.Background(), "udp", a)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		ln, err := listenConfig.Listen(context.Background(), "tcp", a)
+		ln, err := netx.ListenConfig.Listen(context.Background(), "tcp", a)
 		if err != nil {
 			pc.Close()
 			errs = append(errs, err)
@@ -231,7 +234,10 @@ func (s *Server) Handle(q []byte) []byte {
 	defer cancel()
 	resp, err := s.up.Exchange(ctx, q)
 	if err != nil {
-		s.Logf("dns upstream %s: %v", name, err)
+		if t := s.lastErrLog.Load(); time.Now().Unix()-t >= 30 { // log to'lib ketmasligi uchun
+			s.lastErrLog.Store(time.Now().Unix())
+			s.Logf("dns upstream %s: %v", name, err)
+		}
 		return reply(h, qs, dnsmessage.RCodeServerFailure, nil)
 	}
 	// Javobdagi CNAME zanjiri bloklangan domenga olib borsa — bloklaymiz.

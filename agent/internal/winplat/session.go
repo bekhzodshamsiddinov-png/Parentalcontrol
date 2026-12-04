@@ -20,7 +20,24 @@ var (
 	procWTSQuerySessInfo = wtsapi.NewProc("WTSQuerySessionInformationW")
 )
 
-const wtsConnectState = 8
+const (
+	wtsConnectState  = 8
+	wtsSessionInfoEx = 25
+)
+
+// sessionScreenLocked — WTSSessionInfoEx orqali (yordamchiga ishonmasdan) ekran qulflanganini aniqlaydi.
+func sessionScreenLocked(id uint32) bool {
+	var buf *byte
+	var n uint32
+	r, _, _ := procWTSQuerySessInfo.Call(0, uintptr(id), wtsSessionInfoEx, uintptr(unsafe.Pointer(&buf)), uintptr(unsafe.Pointer(&n)))
+	if r == 0 || buf == nil || n < 16 {
+		return false
+	}
+	defer windows.WTSFreeMemory(uintptr(unsafe.Pointer(buf)))
+	// WTSINFOEXW: Level(4) + WTSINFOEX_LEVEL1_W{SessionId(4), SessionState(4), SessionFlags(4) ...}
+	flags := *(*int32)(unsafe.Add(unsafe.Pointer(buf), 12))
+	return flags == 0 // WTS_SESSIONSTATE_LOCK
+}
 
 func sessionActive(id uint32) bool {
 	var buf *uint32
@@ -51,6 +68,7 @@ func (p *Platform) ActiveSession() (agent.Session, bool) {
 		}
 	}
 	s.IsAdmin = tokenIsAdmin(tok)
+	s.ScreenLocked = sessionScreenLocked(id)
 	return s, true
 }
 
@@ -93,6 +111,9 @@ type helperState struct {
 func (p *Platform) HelperPID() uint32 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if !p.helperAlive() { // o'lgan yordamchi PID'i qayta ishlatilgan bo'lsa ishonilmaydi
+		return 0
+	}
 	return p.helper.pid
 }
 

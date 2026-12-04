@@ -54,27 +54,34 @@ func TestUsageCountingAndLock(t *testing.T) {
 	if a.Status().Used != 2 {
 		t.Fatal("must not count while locked")
 	}
-	// Qulf oynasi (helper) heartbeat yo'q -> sessiya uziladi (ishga tushgandan 60s keyin)
 	started = time.Now().Add(-2 * time.Minute)
+	// Ishlayotgan qulf oynasi bilan: 2 daqiqalik imkoniyat (vaqt so'rash uchun), keyin xizmat sessiyani yopadi
+	a.HandleHelper(HelperReq{Type: "heartbeat", OverlayOK: true}, true)
 	a.tickUsage()
-	if fp.Disc != 1 {
-		t.Fatalf("disconnect expected, got %d", fp.Disc)
+	if fp.Disc != 0 {
+		t.Fatal("grace period expected")
 	}
-	// Heartbeat bo'lsa uzilmaydi
-	*now = now.Add(2 * time.Minute)
+	*now = now.Add(2*time.Minute + time.Second)
 	a.HandleHelper(HelperReq{Type: "heartbeat", OverlayOK: true}, true)
 	a.tickUsage()
 	if fp.Disc != 1 {
-		t.Fatal("no disconnect with live helper")
+		t.Fatalf("service must enforce lock itself even with a healthy helper: %d", fp.Disc)
 	}
-	// qulf oynasi surib qo'yilgan (OverlayOK=false) -> uziladi
-	*now = now.Add(2 * time.Minute)
-	a.HandleHelper(HelperReq{Type: "heartbeat", OverlayOK: false}, true)
-	a.HandleHelper(HelperReq{Type: "heartbeat", OverlayOK: false}, true)
+	// soxta "hammasi yaxshi" heartbeatlari ham qulfni to'xtata olmaydi: bola qayta kirsa, 1 daqiqadan keyin yana yopiladi
+	*now = now.Add(61 * time.Second)
+	a.HandleHelper(HelperReq{Type: "heartbeat", OverlayOK: true}, true)
 	a.tickUsage()
 	if fp.Disc != 2 {
-		t.Fatalf("hidden overlay must disconnect: %d", fp.Disc)
+		t.Fatalf("repeat disconnect: %d", fp.Disc)
 	}
+	// Win+L bilan qulflangan ekran — tegilmaydi
+	fp.Sess.ScreenLocked = true
+	*now = now.Add(2 * time.Minute)
+	a.tickUsage()
+	if fp.Disc != 2 {
+		t.Fatal("screen-locked session must not be disconnected")
+	}
+	fp.Sess.ScreenLocked = false
 	// bonus -> ochiladi
 	if err := a.AddBonus(15); err != nil {
 		t.Fatal(err)
@@ -84,25 +91,46 @@ func TestUsageCountingAndLock(t *testing.T) {
 	}
 }
 
-func TestIdleNotCounted(t *testing.T) {
-	a, _, now := newAgent(t)
+func TestCountingIgnoresHelperClaims(t *testing.T) {
+	a, fp, now := newAgent(t)
 	for i := 0; i < 8; i++ {
-		a.HandleHelper(HelperReq{Type: "heartbeat", Idle: 1300}, true)
+		a.HandleHelper(HelperReq{Type: "heartbeat", Idle: 99999}, true) // soxta "harakatsiz"
 		a.tickUsage()
 		*now = now.Add(15 * time.Second)
 	}
-	if a.Status().Used != 0 {
-		t.Fatal("idle time counted")
+	if a.Status().Used != 2 {
+		t.Fatalf("helper idle must not stop counting: %d", a.Status().Used)
 	}
-	// untrusted heartbeat idle qiymatini o'zgartira olmaydi
-	a2, _, now2 := newAgent(t)
+	fp.Sess.ScreenLocked = true
 	for i := 0; i < 8; i++ {
-		a2.HandleHelper(HelperReq{Type: "heartbeat", Idle: 1300}, false)
-		a2.tickUsage()
-		*now2 = now2.Add(15 * time.Second)
+		a.tickUsage()
+		*now = now.Add(15 * time.Second)
 	}
-	if a2.Status().Used != 2 {
-		t.Fatalf("untrusted idle must be ignored: %d", a2.Status().Used)
+	if a.Status().Used != 2 {
+		t.Fatal("locked screen must not count")
+	}
+}
+
+func TestAdminSessionExempt(t *testing.T) {
+	a, fp, now := newAgent(t)
+	fp.Sess.IsAdmin = true
+	fp.Procs = []policy.Proc{{PID: 10, Name: "robloxplayerbeta.exe", Session: 1}}
+	c := a.Store.Config()
+	c.Apps.BlockGames = true
+	_ = a.ApplyConfig(c)
+	for i := 0; i < 8; i++ {
+		a.tickUsage()
+		a.tickProcesses()
+		*now = now.Add(15 * time.Second)
+	}
+	if a.Status().Used != 0 || len(fp.Killed) != 0 {
+		t.Fatal("parent admin session must be exempt")
+	}
+	c.Protection.EnforceAdmins = true
+	_ = a.ApplyConfig(c)
+	a.tickProcesses()
+	if len(fp.Killed) != 1 {
+		t.Fatal("enforceAdmins must apply")
 	}
 }
 

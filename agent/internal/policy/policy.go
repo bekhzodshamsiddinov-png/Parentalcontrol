@@ -107,7 +107,7 @@ type Proc struct {
 
 var gameExes = map[string]bool{
 	"steam.exe": true, "steamwebhelper.exe": true, "epicgameslauncher.exe": true,
-	"robloxplayerbeta.exe": true, "robloxplayerlauncher.exe": true, "robloxstudiobeta.exe": true, "windows10universal.exe": true,
+	"robloxplayerbeta.exe": true, "robloxplayerlauncher.exe": true, "robloxstudiobeta.exe": true,
 	"minecraft.exe": true, "minecraftlauncher.exe": true, "minecraft.windows.exe": true,
 	"riotclientservices.exe": true, "leagueclient.exe": true, "league of legends.exe": true,
 	"valorant.exe": true, "valorant-win64-shipping.exe": true, "fortniteclient-win64-shipping.exe": true,
@@ -132,7 +132,8 @@ var gamePaths = []string{
 
 // Ota-ona siyosatlarini qo'llab-quvvatlamaydigan brauzerlar va administrator huquqisiz ishlaydigan VPN/proksi ilovalari.
 var bypassExes = map[string]bool{
-	"opera.exe": true, "opera_gx.exe": true, "launcher.exe": false, "vivaldi.exe": true, "tor.exe": true,
+	"opera.exe": true, "opera_gx.exe": true, "librewolf.exe": true, "waterfox.exe": true, "mullvadbrowser.exe": true,
+	"thorium.exe": true, "palemoon.exe": true, "seamonkey.exe": true, "torch.exe": true, "ucbrowser.exe": true, "launcher.exe": false, "vivaldi.exe": true, "tor.exe": true,
 	"psiphon3.exe": true, "psiphon.exe": true, "psiphon-tunnel-core.exe": true, "lantern.exe": true, "ultrasurf.exe": true,
 	"u.exe": false, "hola.exe": true, "browsec.exe": true, "outline-client.exe": false, "dnscrypt-proxy.exe": true,
 	"cloudflare warp.exe": true, "warp-svc.exe": false, "proxifier.exe": true, "v2rayn.exe": true, "v2ray.exe": true,
@@ -141,7 +142,7 @@ var bypassExes = map[string]bool{
 	"trojan.exe": true, "goodbyedpi.exe": true, "zapret.exe": true, "winws.exe": true, "byedpi.exe": true, "spoofdpi.exe": true,
 }
 
-var bypassPaths = []string{`\tor browser\`, `\programs\opera`, `\psiphon`, `\v2rayn`, `\nekoray`, `\hiddify`, `\goodbyedpi`, `\zapret`}
+var bypassPaths = []string{`\tor browser\`, `\programs\opera`, `\psiphon`, `\librewolf\`, `\waterfox\`, `\mullvad browser\`, `\v2rayn`, `\nekoray`, `\hiddify`, `\goodbyedpi`, `\zapret`}
 
 // IsBypassTool — filtrni chetlab o'tish vositasi.
 func IsBypassTool(p Proc) bool {

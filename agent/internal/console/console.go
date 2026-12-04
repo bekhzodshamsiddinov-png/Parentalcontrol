@@ -2,6 +2,7 @@
 package console
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"qalqon/internal/agent"
 	"qalqon/internal/config"
 	"qalqon/internal/filter"
+	"qalqon/internal/netx"
 	"qalqon/internal/store"
 )
 
@@ -28,11 +30,12 @@ type Server struct {
 	A    *agent.Agent
 	Port int
 	srv  *http.Server
+	ln6  net.Listener
 }
 
 func (s *Server) allowedHost(h string) bool {
 	p := strconv.Itoa(s.Port)
-	return h == "127.0.0.1:"+p || h == "localhost:"+p
+	return h == "127.0.0.1:"+p || h == "localhost:"+p || h == "[::1]:"+p
 }
 
 func (s *Server) Handler() http.Handler {
@@ -324,9 +327,13 @@ func (s *Server) uninstall(w http.ResponseWriter, r *http.Request) {
 
 // Listen — 127.0.0.1:port da ishga tushiradi.
 func (s *Server) Listen() error {
-	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(s.Port)))
+	// IPv4 va IPv6 loopback — ikkalasi ham eksklyuziv band qilinadi (bola [::1]:47800 da soxta panel ocha olmasin)
+	ln, err := netx.ListenConfig.Listen(context.Background(), "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(s.Port)))
 	if err != nil {
 		return err
+	}
+	if ln6, err := netx.ListenConfig.Listen(context.Background(), "tcp", net.JoinHostPort("::1", strconv.Itoa(s.Port))); err == nil {
+		s.ln6 = ln6
 	}
 	s.srv = &http.Server{
 		Handler:           s.Handler(),
@@ -337,6 +344,9 @@ func (s *Server) Listen() error {
 		MaxHeaderBytes:    32 << 10,
 	}
 	go func() { _ = s.srv.Serve(ln) }()
+	if s.ln6 != nil {
+		go func() { _ = s.srv.Serve(s.ln6) }()
+	}
 	return nil
 }
 

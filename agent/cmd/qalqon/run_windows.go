@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -92,11 +93,11 @@ func (s *service) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- sv
 	st <- svc.Status{State: svc.StartPending}
 	dir := winplat.DataDir()
 	_ = os.MkdirAll(dir, 0o700)
+	if err := winplat.SecureDataDir(dir); err != nil {
+		log.Printf("data dir ACL: %v", err)
+	}
 	if f, err := os.OpenFile(filepath.Join(dir, "qalqon.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
-		if fi, _ := f.Stat(); fi != nil && fi.Size() > 5<<20 {
-			_ = f.Truncate(0)
-		}
-		log.SetOutput(f)
+		log.SetOutput(&capWriter{f: f, max: 5 << 20})
 	}
 	log.Printf("Qalqon %s ishga tushmoqda", Version)
 	stor, err := store.Open(dir)
@@ -150,6 +151,32 @@ func (s *service) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- sv
 }
 
 var stopListen = make(chan struct{})
+
+// capWriter — log fayli hajmi chegaradan oshsa, uni qisqartiradi (disk to'lib qolmasligi uchun).
+type capWriter struct {
+	mu  sync.Mutex
+	f   *os.File
+	max int64
+	n   int64
+}
+
+func (w *capWriter) Write(b []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.n == 0 {
+		if fi, err := w.f.Stat(); err == nil {
+			w.n = fi.Size()
+		}
+	}
+	if w.n+int64(len(b)) > w.max {
+		_ = w.f.Truncate(0)
+		_, _ = w.f.Seek(0, 0)
+		w.n = 0
+	}
+	n, err := w.f.Write(b)
+	w.n += int64(n)
+	return n, err
+}
 
 // startListeners — DNS va panel portlarini egallaydi; muvaffaqiyatsiz bo'lsa, portni band qilgan
 // foydalanuvchi jarayonini to'xtatib qayta urinadi (fonda, to'xtovsiz).
@@ -348,11 +375,17 @@ func doInstall(pin, child string) error {
 	}
 	step("Ma'lumotlar papkasi himoyalanmoqda")
 	dir := winplat.DataDir()
+	// Oldindan mavjud papka (masalan, bola yaratgan) ishonchsiz — o'chirib, qaytadan yaratamiz.
+	if _, err := os.Stat(dir); err == nil {
+		if err := os.RemoveAll(dir); err != nil {
+			return fmt.Errorf("eski papkani o'chirib bo'lmadi: %w", err)
+		}
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	// Faqat SYSTEM va Administratorlar (SID orqali — til mustaqil)
-	if err := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "icacls.exe"), dir, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F").Run(); err != nil {
+	// Egasi SYSTEM, faqat SYSTEM va Administratorlar (SID orqali — til mustaqil)
+	if err := winplat.SecureDataDir(dir); err != nil {
 		return fmt.Errorf("icacls: %w", err)
 	}
 	st, err := store.Open(dir)

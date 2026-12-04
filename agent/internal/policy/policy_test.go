@@ -132,6 +132,9 @@ func TestJudgeProcess(t *testing.T) {
 	if v := JudgeProcess(c, u, true, p("svchost.exe", `c:\users\bola\appdata\local\roblox\versions\v1\svchost.exe`)); !v.Kill {
 		t.Fatal("game renamed to svchost.exe outside Windows dir must be killed")
 	}
+	if config.IsProtectedProcess("svchost.exe", `c:\windows\tasks\svchost.exe`) || !config.IsProtectedProcess("explorer.exe", `c:\windows\explorer.exe`) {
+		t.Fatal("svchost in child-writable C:/Windows/Tasks must not be trusted")
+	}
 	if v := JudgeProcess(c, u, true, p("svchost.exe", `c:\windows\system32\svchost.exe`)); v.Kill {
 		t.Fatal("real svchost must never be killed")
 	}

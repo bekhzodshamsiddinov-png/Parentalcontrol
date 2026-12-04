@@ -306,7 +306,7 @@ func paintOverlay(hwnd windows.HWND) {
 	var btns []button
 	if st.Reason == "limit" || st.Reason == "paused" {
 		labels := []int{15, 30, 60}
-		bw, gap := int32(170), int32(20)
+		bw, gap := int32(200), int32(16)
 		total := int32(len(labels))*bw + int32(len(labels)-1)*gap
 		bx := cx - total/2
 		by := card.Top + 280
