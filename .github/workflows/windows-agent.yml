@@ -61,7 +61,13 @@ jobs:
         run: ./tests/integration.ps1 -Exe .\qalqon.exe
       - name: Service log on failure
         if: failure()
-        run: Get-Content "$env:ProgramData\Qalqon\qalqon.log" -ErrorAction SilentlyContinue
+        run: |
+          sc.exe queryex qalqon
+          Get-ChildItem -Force "$env:ProgramData\Qalqon" -ErrorAction Continue
+          Get-Content "$env:ProgramData\Qalqon\qalqon.log" -ErrorAction Continue
+          Get-Content "$env:ProgramData\Qalqon\qalqon.log.*" -ErrorAction SilentlyContinue
+          Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Service Control Manager'} -MaxEvents 15 -ErrorAction SilentlyContinue | Format-List TimeCreated,Message
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error','Windows Error Reporting'} -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List TimeCreated,Message
       - uses: actions/upload-artifact@v5
         if: always()
         with:
