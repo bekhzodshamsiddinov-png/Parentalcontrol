@@ -72,6 +72,9 @@ Ok ((IPs $r) -contains '0.0.0.0') "Google DoH bloklandi"
 $r = Resolve 'www.google.com' '127.0.0.1'
 $cn = @($r | Where-Object { $_.Type -eq 'CNAME' } | ForEach-Object { $_.NameHost })
 Ok ($cn -contains 'forcesafesearch.google.com') "Google SafeSearch majburiy (CNAME: $($cn -join ','))"
+$r = Resolve 'www.google.fr' '127.0.0.1'
+$cn = @($r | Where-Object { $_.Type -eq 'CNAME' } | ForEach-Object { $_.NameHost })
+Ok ($cn -contains 'forcesafesearch.google.com') "boshqa davlat Google domeni ham SafeSearch (google.fr)"
 $r = Resolve 'www.youtube.com' '127.0.0.1'
 $cn = @($r | Where-Object { $_.Type -eq 'CNAME' } | ForEach-Object { $_.NameHost })
 Ok ($cn -contains 'restrictmoderate.youtube.com') "YouTube cheklangan rejim (CNAME: $($cn -join ','))"
@@ -92,6 +95,13 @@ $edge = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -ErrorAction S
 Ok ($edge.InPrivateModeAvailability -eq 1) "Edge: InPrivate o'chirilgan"
 $ff = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS' -ErrorAction SilentlyContinue
 Ok ($ff.Enabled -eq 0 -and $ff.Locked -eq 1) "Firefox: DoH o'chirilgan va qulflangan"
+Ok ($chrome.ProxyMode -eq 'direct' -and $edge.ProxyMode -eq 'direct') "Chrome/Edge: proksi o'rnatib bo'lmaydi"
+$ffp = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox\Proxy' -ErrorAction SilentlyContinue
+Ok ($ffp.Mode -eq 'none' -and $ffp.Locked -eq 1) "Firefox: proksi qulflangan"
+$wp = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction SilentlyContinue
+Ok ($wp.ProxySettingsPerUser -eq 0) "Windows proksi: foydalanuvchi o'zgartira olmaydi"
+$acl = (Get-Acl "$env:ProgramData\Qalqon\state.json").Access | ForEach-Object { $_.IdentityReference.Value }
+Ok (($acl -match 'SYSTEM') -and -not ($acl -match 'Users|Everyone')) "ma'lumot fayllari ham yopiq va xizmatga o'qiladi"
 Ok (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\SafeBoot\Minimal\Qalqon') "Safe Mode'da ham ishlaydi"
 
 Write-Host "== Ota-ona paneli xavfsizligi"
@@ -207,7 +217,9 @@ $after | Format-Table InterfaceAlias, ServerAddresses | Out-String | Write-Host
 Ok (@($after | Where-Object { $_.ServerAddresses -contains '127.0.0.1' }).Count -eq 0) "DNS asl holiga qaytdi"
 Ok (-not (Get-NetFirewallRule -DisplayName 'Qalqon*' -ErrorAction SilentlyContinue)) "firewall qoidalari o'chirildi"
 $chrome = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Google\Chrome' -ErrorAction SilentlyContinue
-Ok (-not $chrome.DnsOverHttpsMode) "brauzer siyosatlari olib tashlandi"
+Ok (-not $chrome.DnsOverHttpsMode -and -not $chrome.ProxyMode) "brauzer siyosatlari olib tashlandi"
+$wp = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction SilentlyContinue
+Ok ($null -eq $wp.ProxySettingsPerUser) "Windows proksi siyosati olib tashlandi"
 Ok (-not (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\SafeBoot\Minimal\Qalqon')) "SafeBoot yozuvi olib tashlandi"
 Ok (-not (Test-Path "$env:ProgramData\Qalqon")) "ma'lumotlar o'chirildi"
 Ok (-not (Test-Path "$env:ProgramFiles\Qalqon")) "dastur papkasi o'chirildi"
