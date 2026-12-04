@@ -51,13 +51,13 @@ func TestDecide(t *testing.T) {
 		}
 	}
 	for host, target := range map[string]string{
-		"www.google.com":    "forcesafesearch.google.com",
-		"google.co.uz":      "forcesafesearch.google.com",
-		"www.youtube.com":   "restrictmoderate.youtube.com",
-		"m.youtube.com":     "restrictmoderate.youtube.com",
-		"www.bing.com":      "strict.bing.com",
-		"duckduckgo.com":    "safe.duckduckgo.com",
-		"yandex.uz":         "familysearch.yandex.ru",
+		"www.google.com":  "forcesafesearch.google.com",
+		"google.co.uz":    "forcesafesearch.google.com",
+		"www.youtube.com": "restrictmoderate.youtube.com",
+		"m.youtube.com":   "restrictmoderate.youtube.com",
+		"www.bing.com":    "strict.bing.com",
+		"duckduckgo.com":  "safe.duckduckgo.com",
+		"yandex.uz":       "familysearch.yandex.ru",
 	} {
 		d := m.Decide(host)
 		if d.Action != Rewrite || d.Target != target {

@@ -67,10 +67,10 @@ func BuiltinCount(cat string) int { return len(builtin[cat]) }
 var googleHosts = []string{"google.com", "google.co.uz", "google.uz", "google.ru", "google.kz", "google.com.tr", "google.de", "google.co.uk", "google.com.ua", "google.by", "google.tj", "google.kg", "google.az", "google.ae"}
 
 type Matcher struct {
-	allow   map[string]bool
-	block   map[string]string // domain -> category
-	kw      map[string][]string
-	rewrite map[string]string // exact host -> target
+	allow    map[string]bool
+	block    map[string]string // domain -> category
+	kw       map[string][]string
+	rewrite  map[string]string // exact host -> target
 	blockDoH bool
 }
 

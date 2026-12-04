@@ -63,7 +63,7 @@ type Protection struct {
 	BrowserPolicies bool `json:"browserPolicies"`
 	// BlockUnmanagedBrowsers — siyosatni qo'llab-quvvatlamaydigan brauzerlar (Opera, Vivaldi, Tor) va VPN ilovalarini yopish
 	BlockUnmanagedBrowsers bool `json:"blockUnmanagedBrowsers"`
-	SafeBoot        bool `json:"safeBoot"`
+	SafeBoot               bool `json:"safeBoot"`
 }
 
 type Config struct {
@@ -102,7 +102,7 @@ func Default() Config {
 		},
 		Apps: Apps{BlockGames: false, Rules: []AppRule{}},
 		Protection: Protection{
-			BlockDNSBypass:  true,
+			BlockDNSBypass:         true,
 			BrowserPolicies:        true,
 			BlockUnmanagedBrowsers: true,
 			SafeBoot:               true,

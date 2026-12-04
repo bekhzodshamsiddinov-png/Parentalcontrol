@@ -9,15 +9,15 @@ import (
 
 // FakePlatform — testlar va Linuxda ishlab chiqish rejimi uchun.
 type FakePlatform struct {
-	mu        sync.Mutex
-	Procs     []policy.Proc
-	Killed    []uint32
-	Sess      *Session
-	Disc      int
-	Enforced  int
-	Flushed   int
-	Helpers   int
-	EnforceW  []string
+	mu       sync.Mutex
+	Procs    []policy.Proc
+	Killed   []uint32
+	Sess     *Session
+	Disc     int
+	Enforced int
+	Flushed  int
+	Helpers  int
+	EnforceW []string
 }
 
 func (f *FakePlatform) Enforce(c config.Config) []string {

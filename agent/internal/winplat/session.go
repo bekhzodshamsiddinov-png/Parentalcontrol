@@ -15,8 +15,8 @@ import (
 )
 
 var (
-	wtsapi             = windows.NewLazySystemDLL("wtsapi32.dll")
-	procWTSDisconnect  = wtsapi.NewProc("WTSDisconnectSession")
+	wtsapi               = windows.NewLazySystemDLL("wtsapi32.dll")
+	procWTSDisconnect    = wtsapi.NewProc("WTSDisconnectSession")
 	procWTSQuerySessInfo = wtsapi.NewProc("WTSQuerySessionInformationW")
 )
 

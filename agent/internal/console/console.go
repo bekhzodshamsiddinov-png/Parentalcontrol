@@ -137,11 +137,11 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	st := s.A.Store.State()
 	locked, d := st.Guard.Locked(s.A.Now())
 	writeJSON(w, 200, map[string]any{
-		"authed":     s.A.Sessions.Check(s.token(r), s.A.Now()),
-		"lockedOut":  locked,
-		"retryIn":    int(d.Seconds()),
-		"pinSet":     st.PIN.IsSet(),
-		"childName":  s.A.Store.Config().ChildName,
+		"authed":    s.A.Sessions.Check(s.token(r), s.A.Now()),
+		"lockedOut": locked,
+		"retryIn":   int(d.Seconds()),
+		"pinSet":    st.PIN.IsSet(),
+		"childName": s.A.Store.Config().ChildName,
 	})
 }
 

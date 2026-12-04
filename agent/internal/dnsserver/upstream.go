@@ -29,8 +29,8 @@ type Provider struct {
 // Providers — faqat oilaviy (kattalar kontenti va zararli saytlarni bloklaydigan) DoH serverlar.
 // IP manzillar qat'iy belgilangan: bootstrapping uchun tizim DNS kerak emas.
 var Providers = map[string]Provider{
-	"cloudflare-family": {Name: "Cloudflare Family", URL: "https://family.cloudflare-dns.com/dns-query", Host: "family.cloudflare-dns.com", IPs: []string{"1.1.1.3", "1.0.0.3"}},
-	"adguard-family":    {Name: "AdGuard Family", URL: "https://family.adguard-dns.com/dns-query", Host: "family.adguard-dns.com", IPs: []string{"94.140.14.15", "94.140.15.16"}},
+	"cloudflare-family":    {Name: "Cloudflare Family", URL: "https://family.cloudflare-dns.com/dns-query", Host: "family.cloudflare-dns.com", IPs: []string{"1.1.1.3", "1.0.0.3"}},
+	"adguard-family":       {Name: "AdGuard Family", URL: "https://family.adguard-dns.com/dns-query", Host: "family.adguard-dns.com", IPs: []string{"94.140.14.15", "94.140.15.16"}},
 	"cleanbrowsing-family": {Name: "CleanBrowsing Family", URL: "https://doh.cleanbrowsing.org/doh/family-filter/", Host: "doh.cleanbrowsing.org", IPs: []string{"185.228.168.168", "185.228.169.168"}},
 }
 
